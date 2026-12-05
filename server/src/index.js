@@ -299,6 +299,56 @@ io.on('connection', (socket) => {
     handleAction(socket, roomCode, playerId, (s) => endTurn(s, playerId));
   });
 
+  // WebRTC Voice Chat Signaling
+  socket.on('voice_join', () => {
+    const { roomCode, playerId } = socket.data || {};
+    const room = rooms.get(roomCode);
+    if (!room) return;
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player) return;
+
+    player.voiceJoined = true;
+    player.voiceMuted = false;
+
+    const existingPeers = room.players
+      .filter((p) => p.id !== playerId && !p.isBot && p.connected && p.voiceJoined)
+      .map((p) => ({ playerId: p.id, muted: Boolean(p.voiceMuted) }));
+
+    socket.emit('voice_peers', existingPeers);
+    socket.to(roomCode).emit('voice_peer_joined', { playerId, muted: false });
+  });
+
+  socket.on('voice_leave', () => {
+    const { roomCode, playerId } = socket.data || {};
+    const room = rooms.get(roomCode);
+    if (!room) return;
+    const player = room.players.find((p) => p.id === playerId);
+    if (player) {
+      player.voiceJoined = false;
+      player.voiceMuted = false;
+    }
+    socket.to(roomCode).emit('voice_peer_left', { playerId });
+  });
+
+  socket.on('voice_mute_state', ({ muted }) => {
+    const { roomCode, playerId } = socket.data || {};
+    const room = rooms.get(roomCode);
+    if (!room) return;
+    const player = room.players.find((p) => p.id === playerId);
+    if (player) player.voiceMuted = Boolean(muted);
+    socket.to(roomCode).emit('voice_peer_mute', { playerId, muted: Boolean(muted) });
+  });
+
+  socket.on('voice_signal', ({ toId, signal }) => {
+    const { roomCode, playerId } = socket.data || {};
+    const room = rooms.get(roomCode);
+    if (!room) return;
+    const target = room.players.find((p) => p.id === toId && !p.isBot && p.socketId);
+    if (target) {
+      io.to(target.socketId).emit('voice_signal', { fromId: playerId, signal });
+    }
+  });
+
   socket.on('disconnect', () => {
     const { roomCode, playerId } = socket.data || {};
     const room = rooms.get(roomCode);
@@ -306,6 +356,10 @@ io.on('connection', (socket) => {
     const player = room.players.find((p) => p.id === playerId);
     if (player) {
       player.connected = false;
+      if (player.voiceJoined) {
+        player.voiceJoined = false;
+        socket.to(roomCode).emit('voice_peer_left', { playerId });
+      }
       broadcastRoom(room);
     }
   });

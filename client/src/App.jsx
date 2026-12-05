@@ -11,6 +11,7 @@ import {
 } from './components/Modals.jsx';
 import { BUILD_COSTS, DEV_CARD_META, RESOURCE_META, RESOURCES } from './constants.js';
 import { sound } from './utils/sound.js';
+import { useVoiceChat } from './hooks/useVoiceChat.js';
 
 const socket = io({ autoConnect: true });
 
@@ -48,6 +49,25 @@ export default function App() {
   useEffect(() => {
     playerIdRef.current = playerId;
   }, [playerId]);
+
+  const {
+    micActive,
+    micMuted,
+    speakerMuted,
+    voicePeers,
+    voiceError,
+    toggleMic,
+    toggleSpeaker,
+    stopVoice,
+  } = useVoiceChat({ socket, roomCode, playerId });
+
+  useEffect(() => {
+    if (voiceError) {
+      setErrorMsg(voiceError);
+      const t = setTimeout(() => setErrorMsg(''), 4000);
+      return () => clearTimeout(t);
+    }
+  }, [voiceError]);
 
   useEffect(() => {
     function onConnect() {
@@ -296,24 +316,49 @@ export default function App() {
 
             <h3>Người chơi trong phòng ({room.players.length}/4)</h3>
             <div className="lobby-players">
-              {room.players.map((p) => (
-                <div key={p.id} className="lobby-player-row">
-                  <div className="player-ident">
-                    <span className="dot" style={{ background: p.color.hex }} />
-                    <strong>{p.name}</strong>
-                    {p.id === room.hostId && <span className="badge host">Chủ phòng</span>}
-                    {p.isBot && <span className="badge bot">AI Bot</span>}
+              {room.players.map((p) => {
+                const isSelf = p.id === playerId;
+                const inVoice = isSelf ? micActive : Boolean(voicePeers[p.id]);
+                const isPeerMuted = isSelf ? micMuted : voicePeers[p.id]?.muted;
+                return (
+                  <div key={p.id} className="lobby-player-row">
+                    <div className="player-ident">
+                      <span className="dot" style={{ background: p.color.hex }} />
+                      <strong>{p.name}</strong>
+                      {p.id === room.hostId && <span className="badge host">Chủ phòng</span>}
+                      {p.isBot && <span className="badge bot">AI Bot</span>}
+                      {inVoice && (
+                        <span className={`voice-badge ${isPeerMuted ? 'muted' : 'live'}`}>
+                          {isPeerMuted ? '🔇' : '🎙️'}
+                        </span>
+                      )}
+                    </div>
+                    {room.hostId === playerId && p.id !== playerId && (
+                      <button
+                        className="btn-ghost small"
+                        onClick={() => socket.emit('remove_player', { targetId: p.id })}
+                      >
+                        Xoá
+                      </button>
+                    )}
                   </div>
-                  {room.hostId === playerId && p.id !== playerId && (
-                    <button
-                      className="btn-ghost small"
-                      onClick={() => socket.emit('remove_player', { targetId: p.id })}
-                    >
-                      Xoá
-                    </button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
+            </div>
+
+            <div className="voice-bar-lobby">
+              <button
+                className={`btn-hud ${micActive && !micMuted ? 'voice-on' : micActive ? 'voice-muted' : ''}`}
+                onClick={toggleMic}
+              >
+                {!micActive ? '🎙️ Bật Micro' : micMuted ? '🔇 Mic đang tắt' : '🎙️ Mic đang bật'}
+              </button>
+              <button
+                className={`btn-hud ${!speakerMuted ? 'voice-on' : 'voice-muted'}`}
+                onClick={toggleSpeaker}
+              >
+                {speakerMuted ? '🔇 Loa đang tắt' : '🔊 Loa đang bật'}
+              </button>
             </div>
 
             <div className="lobby-footer">
@@ -456,11 +501,27 @@ export default function App() {
               💬 Nhật ký
             </button>
 
-            <button className="btn-hud" onClick={handleToggleMute} title={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}>
-              {muted ? '🔇' : '🔊'}
+            <button
+              className={`btn-hud ${micActive && !micMuted ? 'voice-on' : micActive ? 'voice-muted' : ''}`}
+              onClick={toggleMic}
+              title={!micActive ? 'Bật Micro nói chuyện' : micMuted ? 'Bật lại Micro' : 'Tắt Micro'}
+            >
+              {!micActive ? '🎙️ Mic' : micMuted ? '🎙️ Tắt' : '🎙️ Bật'}
             </button>
 
-            <button className="btn-hud danger" onClick={handleLeaveRoom} title="Thoát phòng">
+            <button
+              className={`btn-hud ${!speakerMuted ? 'voice-on' : 'voice-muted'}`}
+              onClick={toggleSpeaker}
+              title={speakerMuted ? 'Bật Loa nghe mọi người' : 'Tắt Loa'}
+            >
+              {speakerMuted ? '🔇 Loa' : '🔊 Loa'}
+            </button>
+
+            <button className="btn-hud" onClick={handleToggleMute} title={muted ? 'Bật hiệu ứng âm thanh' : 'Tắt hiệu ứng âm thanh'}>
+              {muted ? '🔕' : '🎵'}
+            </button>
+
+            <button className="btn-hud danger" onClick={() => { stopVoice(); handleLeaveRoom(); }} title="Thoát phòng">
               Thoát
             </button>
           </div>
@@ -471,12 +532,19 @@ export default function App() {
           {gameState.players.map((p) => {
             const isTurn = p.id === gameState.currentPlayerId;
             const isSelf = p.id === playerId;
+            const inVoice = isSelf ? micActive : Boolean(voicePeers[p.id]);
+            const isPeerMuted = isSelf ? micMuted : voicePeers[p.id]?.muted;
             return (
               <div key={p.id} className={`player-pill-card ${isTurn ? 'active-turn' : ''}`}>
                 <div className="player-pill-head">
                   <span className="dot" style={{ background: p.color.hex }} />
                   <strong className="player-pill-name">{p.name}{isSelf ? ' (Bạn)' : ''}</strong>
                   {p.isBot && <span className="badge bot">Bot</span>}
+                  {inVoice && (
+                    <span className={`voice-badge ${isPeerMuted ? 'muted' : 'live'}`} title={isPeerMuted ? 'Mic tắt' : 'Đang bật mic'}>
+                      {isPeerMuted ? '🔇' : '🎙️'}
+                    </span>
+                  )}
                   <span className="vp-badge">
                     {isSelf && p.totalVP !== p.publicVP ? `${p.publicVP}(+${p.totalVP - p.publicVP})` : p.publicVP}⭐
                   </span>
