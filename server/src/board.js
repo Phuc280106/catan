@@ -1,4 +1,10 @@
-import { HARBOR_POOL, NUMBER_TOKENS, TILE_POOL, TILE_TO_RESOURCE } from './constants.js';
+import {
+  HARBOR_POOL,
+  HARBOR_POOL_EXPANDED,
+  NUMBER_TOKENS,
+  TILE_POOL,
+  TILE_TO_RESOURCE,
+} from './constants.js';
 
 export function shuffle(arr) {
   const copy = [...arr];
@@ -30,11 +36,11 @@ function getHexCorners(cx, cy) {
   return corners;
 }
 
-function generateAxialCoords() {
+function generateAxialCoords(radius) {
   const coords = [];
-  for (let r = -2; r <= 2; r++) {
-    for (let q = -2; q <= 2; q++) {
-      if (Math.abs(q + r) <= 2) {
+  for (let r = -radius; r <= radius; r++) {
+    for (let q = -radius; q <= radius; q++) {
+      if (Math.abs(q + r) <= radius) {
         coords.push({ q, r });
       }
     }
@@ -49,26 +55,26 @@ function areHexesAdjacent(a, b) {
   return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(ds)) === 1;
 }
 
-function assignValidNumbers(hexes) {
-  const nonDesertIndices = hexes
-    .map((h, idx) => (h.terrain !== 'desert' ? idx : -1))
+function assignValidNumbers(hexes, tokenPool) {
+  const numberedIndices = hexes
+    .map((h, idx) => (h.terrain !== 'desert' && h.terrain !== 'sea' ? idx : -1))
     .filter((idx) => idx !== -1);
 
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const nums = shuffle(NUMBER_TOKENS);
+  for (let attempt = 0; attempt < 250; attempt++) {
+    const nums = shuffle(tokenPool);
     const candidate = new Map();
-    nonDesertIndices.forEach((hexIdx, i) => {
+    numberedIndices.forEach((hexIdx, i) => {
       candidate.set(hexIdx, nums[i]);
     });
 
     let valid = true;
-    for (let i = 0; i < nonDesertIndices.length && valid; i++) {
-      const idxA = nonDesertIndices[i];
+    for (let i = 0; i < numberedIndices.length && valid; i++) {
+      const idxA = numberedIndices[i];
       const numA = candidate.get(idxA);
       if (numA !== 6 && numA !== 8) continue;
 
-      for (let j = i + 1; j < nonDesertIndices.length; j++) {
-        const idxB = nonDesertIndices[j];
+      for (let j = i + 1; j < numberedIndices.length; j++) {
+        const idxB = numberedIndices[j];
         const numB = candidate.get(idxB);
         if ((numB === 6 || numB === 8) && areHexesAdjacent(hexes[idxA], hexes[idxB])) {
           valid = false;
@@ -85,16 +91,53 @@ function assignValidNumbers(hexes) {
     }
   }
 
-  // Fallback if random attempts didn't separate 6/8
-  const nums = shuffle(NUMBER_TOKENS);
-  nonDesertIndices.forEach((idx, i) => {
+  const nums = shuffle(tokenPool);
+  numberedIndices.forEach((idx, i) => {
     hexes[idx].number = nums[i];
   });
 }
 
-export function generateBoard() {
-  const coords = generateAxialCoords();
-  const terrains = shuffle(TILE_POOL);
+function assignTerrains(coords, mode) {
+  if (mode !== 'seafarers') {
+    return shuffle(TILE_POOL);
+  }
+
+  // 37-hex Seafarers archipelago:
+  // 3 Gold Mines at outer corners, separated from main island by Sea channels
+  const goldCoords = new Set(['3,-3', '-3,0', '0,3']);
+  const seaCoords = new Set([
+    // Ring 2 sea inlets blocking direct land access to Gold Mines
+    '2,-2', '-2,0', '0,2',
+    // Ring 3 sea buffers around the 3 Gold Mines
+    '3,-2', '2,-3', '-3,1', '-2,-1', '1,2', '-1,3',
+    // 3 extra sea channels around the outer ring for naval routes
+    '3,0', '0,-3', '-3,3',
+  ]);
+
+  // Remaining 22 hexes = 21 resource hexes + 1 desert
+  const landPool = shuffle([
+    'forest', 'forest', 'forest', 'forest', 'forest',
+    'hills', 'hills', 'hills', 'hills',
+    'pasture', 'pasture', 'pasture', 'pasture', 'pasture',
+    'fields', 'fields', 'fields', 'fields',
+    'mountains', 'mountains', 'mountains',
+    'desert',
+  ]);
+
+  let landIdx = 0;
+  return coords.map(({ q, r }) => {
+    const key = `${q},${r}`;
+    if (goldCoords.has(key)) return 'gold';
+    if (seaCoords.has(key)) return 'sea';
+    return landPool[landIdx++];
+  });
+}
+
+export function generateBoard(mode = 'standard') {
+  const isSeafarers = mode === 'seafarers';
+  const radius = isSeafarers ? 3 : 2;
+  const coords = generateAxialCoords(radius);
+  const terrains = assignTerrains(coords, mode);
 
   const vertexMap = new Map();
   const vertices = {};
@@ -123,6 +166,7 @@ export function generateBoard() {
           adjVertices: [],
           adjEdges: [],
           harbor: null,
+          harborSeaHexId: null,
         };
       }
       const vId = vertexMap.get(key);
@@ -167,62 +211,102 @@ export function generateBoard() {
       x: Number(x.toFixed(2)),
       y: Number(y.toFixed(2)),
       terrain,
-      resource: TILE_TO_RESOURCE[terrain],
+      resource: TILE_TO_RESOURCE[terrain] ?? null,
       number: null,
       vertices: hexVertexIds,
       edges: hexEdgeIds,
     };
   });
 
-  assignValidNumbers(hexes);
+  const hexById = Object.fromEntries(hexes.map((h) => [h.id, h]));
 
-  // Place 9 harbors evenly around perimeter edges (edges with only 1 adjacent hex)
-  const perimeterEdges = Object.values(edges)
-    .filter((e) => e.adjHexes.length === 1)
-    .map((e) => ({
-      edge: e,
-      angle: Math.atan2(e.y, e.x),
-    }))
+  if (isSeafarers) {
+    // 24 numbered hexes (21 resource + 3 gold)
+    const seafarerTokens = [
+      2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6,
+      8, 8, 8, 9, 9, 9, 10, 10, 11, 11, 12, 12,
+    ];
+    assignValidNumbers(hexes, seafarerTokens);
+  } else {
+    assignValidNumbers(hexes, NUMBER_TOKENS);
+  }
+
+  // Place harbors
+  let candidateEdges;
+  if (isSeafarers) {
+    // Coastal edges between a non-gold land hex and a sea/outer perimeter
+    candidateEdges = Object.values(edges).filter((e) => {
+      const hList = e.adjHexes.map((id) => hexById[id]);
+      const hasLand = hList.some((h) => h.terrain !== 'sea' && h.terrain !== 'gold');
+      const hasSeaOrOutside = hList.length === 1 || hList.some((h) => h.terrain === 'sea');
+      return hasLand && hasSeaOrOutside;
+    });
+  } else {
+    candidateEdges = Object.values(edges).filter((e) => e.adjHexes.length === 1);
+  }
+
+  const sortedCandidates = candidateEdges
+    .map((e) => ({ edge: e, angle: Math.atan2(e.y, e.x) }))
     .sort((a, b) => a.angle - b.angle);
 
-  const harborTypes = shuffle(HARBOR_POOL);
+  const harborPool = isSeafarers ? HARBOR_POOL_EXPANDED : HARBOR_POOL;
+  const harborTypes = shuffle(harborPool);
   const harbors = [];
-  const step = perimeterEdges.length / 9;
+  const step = sortedCandidates.length / harborTypes.length;
 
-  for (let i = 0; i < 9; i++) {
-    const idx = Math.floor(i * step + 1) % perimeterEdges.length;
-    const { edge } = perimeterEdges[idx];
+  for (let i = 0; i < harborTypes.length; i++) {
+    const idx = Math.floor(i * step + 1) % sortedCandidates.length;
+    const { edge } = sortedCandidates[idx];
     const type = harborTypes[i];
 
-    // Outward normal from center (0, 0)
-    const len = Math.hypot(edge.x, edge.y) || 1;
-    const nx = edge.x / len;
-    const ny = edge.y / len;
+    // Find outward or sea-facing direction
+    const seaHexId = edge.adjHexes.find((id) => hexById[id].terrain === 'sea') || null;
+    let badgeX;
+    let badgeY;
+    if (seaHexId) {
+      const seaHex = hexById[seaHexId];
+      const dx = seaHex.x - edge.x;
+      const dy = seaHex.y - edge.y;
+      const dLen = Math.hypot(dx, dy) || 1;
+      badgeX = edge.x + (dx / dLen) * 24;
+      badgeY = edge.y + (dy / dLen) * 24;
+    } else {
+      const len = Math.hypot(edge.x, edge.y) || 1;
+      badgeX = edge.x + (edge.x / len) * 28;
+      badgeY = edge.y + (edge.y / len) * 28;
+    }
 
     const harbor = {
       id: `p${i}`,
       type,
       edgeId: edge.id,
       vertices: edge.vertices,
-      x: Number((edge.x + nx * 28).toFixed(2)),
-      y: Number((edge.y + ny * 28).toFixed(2)),
+      seaHexId,
+      x: Number(badgeX.toFixed(2)),
+      y: Number(badgeY.toFixed(2)),
       edgeX: edge.x,
       edgeY: edge.y,
     };
     harbors.push(harbor);
 
     vertices[edge.vertices[0]].harbor = type;
+    vertices[edge.vertices[0]].harborSeaHexId = seaHexId;
     vertices[edge.vertices[1]].harbor = type;
+    vertices[edge.vertices[1]].harborSeaHexId = seaHexId;
   }
 
-  const desertHex = hexes.find((h) => h.terrain === 'desert');
+  const desertHex = hexes.find((h) => h.terrain === 'desert') || hexes[0];
+  const firstSeaHex = hexes.find((h) => h.terrain === 'sea') || null;
 
   return {
+    mode,
+    radius,
     hexSize: HEX_SIZE,
     hexes,
     vertices,
     edges,
     harbors,
     robberHexId: desertHex.id,
+    pirateHexId: firstSeaHex ? firstSeaHex.id : null,
   };
 }

@@ -19,6 +19,7 @@ export const TERRAIN_META = {
 
 export const BUILD_COSTS = {
   road: { wood: 1, brick: 1 },
+  ship: { wood: 1, sheep: 1 },
   settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 },
   city: { wheat: 2, ore: 3 },
   devCard: { sheep: 1, wheat: 1, ore: 1 },

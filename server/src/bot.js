@@ -4,7 +4,9 @@ import {
   buildCity,
   buildRoad,
   buildSettlement,
+  buildShip,
   buyDevCard,
+  claimGoldResource,
   discardCards,
   endTurn,
   getBankTradeRate,
@@ -15,7 +17,9 @@ import {
   getValidSettlementVertices,
   getValidSetupRoadEdges,
   getValidSetupSettlementVertices,
+  getValidShipEdges,
   moveRobber,
+  pickGoldRoll,
   placeSetupRoad,
   placeSetupSettlement,
   playDevCard,
@@ -72,6 +76,23 @@ export function stepBots(state) {
     return false;
   }
 
+  // 1b. Handle bot gold roll picks
+  if (state.phase === 'gold_pick') {
+    for (const [pId, count] of Object.entries(state.pendingGoldPicks || {})) {
+      const p = state.players.find((pl) => pl.id === pId);
+      if (p?.isBot) {
+        const picks = [];
+        for (let i = 0; i < count; i++) {
+          const scarcest = [...RESOURCES].sort((a, b) => p.resources[a] - p.resources[b])[0];
+          picks.push(scarcest);
+        }
+        pickGoldRoll(state, pId, picks);
+        return true;
+      }
+    }
+    return false;
+  }
+
   // 2. Handle bot response to active player trade
   if (state.activeTrade) {
     const trade = state.activeTrade;
@@ -116,9 +137,11 @@ export function stepBots(state) {
     return true;
   }
 
-  // 6. Move robber
+  // 6. Move robber (land hex only for bots)
   if (state.phase === 'robber') {
-    const candidates = state.board.hexes.filter((h) => h.id !== state.board.robberHexId);
+    const candidates = state.board.hexes.filter(
+      (h) => h.terrain !== 'sea' && h.id !== state.board.robberHexId
+    );
     let bestHex = candidates[0];
     let bestScore = -999;
 
@@ -152,8 +175,14 @@ export function stepBots(state) {
     }
   }
 
-  // 8. Action phase: City > Settlement > Dev Card > Road > Bank Trade > End Turn
+  // 8. Action phase: Gold Claim > City > Settlement > Ship > Dev Card > Road > Bank Trade > End Turn
   if (state.phase === 'action') {
+    if (current.goldBonusVP > 0 && !state.usedGoldPickThisTurn) {
+      const scarcest = [...RESOURCES].sort((a, b) => current.resources[a] - current.resources[b])[0];
+      claimGoldResource(state, current.id, scarcest);
+      return true;
+    }
+
     const citySpots = getValidCityVertices(state, current.id);
     if (citySpots.length > 0 && canAfford(current, BUILD_COSTS.city)) {
       citySpots.sort((a, b) => scoreVertex(state, b) - scoreVertex(state, a));
@@ -170,6 +199,12 @@ export function stepBots(state) {
 
     if (state.devDeck.length > 0 && canAfford(current, BUILD_COSTS.devCard) && Math.random() < 0.65) {
       buyDevCard(state, current.id);
+      return true;
+    }
+
+    const shipSpots = getValidShipEdges(state, current.id);
+    if (shipSpots.length > 0 && canAfford(current, BUILD_COSTS.ship) && current.shipsBuilt < 8 && Math.random() < 0.7) {
+      buildShip(state, current.id, shipSpots[0]);
       return true;
     }
 

@@ -1,5 +1,10 @@
 import { generateBoard, shuffle } from './board.js';
-import { BUILD_COSTS, DEV_CARD_POOL, RESOURCES } from './constants.js';
+import {
+  BUILD_COSTS,
+  DEV_CARD_POOL,
+  DEV_CARD_POOL_EXPANDED,
+  RESOURCES,
+} from './constants.js';
 
 function emptyResources() {
   return { wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 };
@@ -26,39 +31,92 @@ function addLog(state, text, type = 'info') {
     type,
     time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
   });
-  if (state.logs.length > 60) state.logs.length = 60;
+  if (state.logs.length > 70) state.logs.length = 70;
 }
 
-export function createGameState(roomPlayers) {
-  const board = generateBoard();
-  const players = roomPlayers.map((p, idx) => ({
+function getHexById(state, hexId) {
+  return state.board.hexes.find((h) => h.id === hexId);
+}
+
+function isGoldVertex(state, vId) {
+  const v = state.board.vertices[vId];
+  return Boolean(v && v.adjHexes.some((hId) => getHexById(state, hId)?.terrain === 'gold'));
+}
+
+function isSeaVertex(state, vId) {
+  const v = state.board.vertices[vId];
+  return Boolean(v && v.adjHexes.some((hId) => getHexById(state, hId)?.terrain === 'sea'));
+}
+
+function hasLandHexAtVertex(state, vId) {
+  const v = state.board.vertices[vId];
+  return Boolean(v && v.adjHexes.some((hId) => getHexById(state, hId)?.terrain !== 'sea'));
+}
+
+function isLandEdge(state, edgeId) {
+  const edge = state.board.edges[edgeId];
+  return Boolean(edge && edge.adjHexes.some((hId) => getHexById(state, hId)?.terrain !== 'sea'));
+}
+
+function isSeaOrCoastalEdge(state, edgeId) {
+  const edge = state.board.edges[edgeId];
+  return Boolean(edge && edge.adjHexes.some((hId) => getHexById(state, hId)?.terrain === 'sea'));
+}
+
+function isBlockedByPirate(state, edgeId) {
+  if (!state.board.pirateHexId) return false;
+  const edge = state.board.edges[edgeId];
+  return Boolean(edge && edge.adjHexes.includes(state.board.pirateHexId));
+}
+
+export function hasCoastalSettlement(state, playerId) {
+  return Object.entries(state.vertexOwners).some(
+    ([vId, owner]) => owner.playerId === playerId && isSeaVertex(state, vId)
+  );
+}
+
+export function hasGoldSettlement(state, playerId) {
+  return Object.entries(state.vertexOwners).some(
+    ([vId, owner]) => owner.playerId === playerId && isGoldVertex(state, vId)
+  );
+}
+
+export function createGameState(roomPlayers, mode = 'standard') {
+  const isSeafarers = mode === 'seafarers';
+  const board = generateBoard(mode);
+  const players = roomPlayers.map((p) => ({
     id: p.id,
     name: p.name,
     color: p.color,
     isBot: Boolean(p.isBot),
+    kicked: false,
     resources: emptyResources(),
-    devCards: [], // { type, boughtTurn }
+    devCards: [],
     knightsPlayed: 0,
     vpCards: 0,
+    goldBonusVP: 0,
     roadsBuilt: 0,
+    shipsBuilt: 0,
     settlementsBuilt: 0,
     citiesBuilt: 0,
     longestRoadLength: 0,
   }));
 
-  // Snake draft order: 0..N-1 then N-1..0
   const setupOrder = [
     ...players.map((_, i) => i),
     ...players.map((_, i) => players.length - 1 - i),
   ];
 
   return {
+    mode,
+    winVP: isSeafarers ? 12 : 10,
+    discardLimit: isSeafarers ? 10 : 7,
     board,
     players,
     vertexOwners: {}, // vertexId -> { playerId, type: 'settlement' | 'city' }
-    edgeOwners: {},   // edgeId -> { playerId }
-    devDeck: shuffle(DEV_CARD_POOL),
-    phase: 'setup_settlement', // setup_settlement | setup_road | roll | discard | robber | action | road_building | game_over
+    edgeOwners: {},   // edgeId -> { playerId, type: 'road' | 'ship' }
+    devDeck: shuffle(isSeafarers ? DEV_CARD_POOL_EXPANDED : DEV_CARD_POOL),
+    phase: 'setup_settlement', // setup_settlement | setup_road | roll | discard | gold_pick | robber | action | road_building | game_over
     setupOrder,
     setupStep: 0,
     lastSetupVertexId: null,
@@ -66,19 +124,24 @@ export function createGameState(roomPlayers) {
     turnNumber: 1,
     dice: null,
     playedDevCardThisTurn: false,
+    usedGoldPickThisTurn: false,
     freeRoadsRemaining: 0,
-    pendingDiscards: {}, // playerId -> count needed
-    robberReason: null,  // 'seven' | 'knight'
-    activeTrade: null,   // { fromId, offer, request, declinedBy: [] }
+    pendingDiscards: {},
+    pendingGoldPicks: {},
+    robberReason: null,
+    activeTrade: null,
     longestRoadOwnerId: null,
-    longestRoadLength: 4, // must reach >= 5 to claim
+    longestRoadLength: 4,
     largestArmyOwnerId: null,
-    largestArmyCount: 2,  // must reach >= 3 to claim
+    largestArmyCount: 2,
     winnerId: null,
+    lastStealEvent: null,
     logs: [
       {
         id: 'init',
-        text: 'Ván đấu Catan đã bắt đầu! Giai đoạn đặt nhà khởi đầu (2 lượt).',
+        text: isSeafarers
+          ? 'Ván đấu Catan Biển Khơi (5–8 người, mục tiêu 12 ĐCT) đã bắt đầu! Đặt nhà khởi đầu (không đặt lên Đảo Vàng).'
+          : 'Ván đấu Catan đã bắt đầu! Giai đoạn đặt nhà khởi đầu (2 lượt).',
         type: 'system',
         time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
       },
@@ -97,6 +160,8 @@ export function getPlayerById(state, playerId) {
 export function getValidSetupSettlementVertices(state) {
   return Object.keys(state.board.vertices).filter((vId) => {
     if (state.vertexOwners[vId]) return false;
+    if (!hasLandHexAtVertex(state, vId)) return false;
+    if (state.mode === 'seafarers' && isGoldVertex(state, vId)) return false;
     const v = state.board.vertices[vId];
     return v.adjVertices.every((adjId) => !state.vertexOwners[adjId]);
   });
@@ -105,43 +170,71 @@ export function getValidSetupSettlementVertices(state) {
 export function getValidSetupRoadEdges(state, vertexId) {
   const v = state.board.vertices[vertexId];
   if (!v) return [];
-  return v.adjEdges.filter((eId) => !state.edgeOwners[eId]);
+  return v.adjEdges.filter((eId) => !state.edgeOwners[eId] && isLandEdge(state, eId));
 }
 
 export function getValidRoadEdges(state, playerId) {
   const player = getPlayerById(state, playerId);
-  if (!player || player.roadsBuilt >= 15) return [];
+  if (!player || player.kicked || player.roadsBuilt >= 15) return [];
 
   return Object.keys(state.board.edges).filter((eId) => {
     if (state.edgeOwners[eId]) return false;
+    if (!isLandEdge(state, eId)) return false;
     const edge = state.board.edges[eId];
     return edge.vertices.some((vId) => {
       const owner = state.vertexOwners[vId];
       if (owner && owner.playerId === playerId) return true;
-      if (owner && owner.playerId !== playerId) return false; // blocked by opponent settlement
+      if (owner && owner.playerId !== playerId) return false;
       const v = state.board.vertices[vId];
-      return v.adjEdges.some((adjE) => state.edgeOwners[adjE]?.playerId === playerId);
+      return v.adjEdges.some(
+        (adjE) => state.edgeOwners[adjE]?.playerId === playerId && state.edgeOwners[adjE]?.type !== 'ship'
+      );
+    });
+  });
+}
+
+export function getValidShipEdges(state, playerId) {
+  if (state.mode !== 'seafarers') return [];
+  const player = getPlayerById(state, playerId);
+  if (!player || player.kicked || player.shipsBuilt >= 15) return [];
+  if (!hasCoastalSettlement(state, playerId)) return [];
+
+  return Object.keys(state.board.edges).filter((eId) => {
+    if (state.edgeOwners[eId]) return false;
+    if (!isSeaOrCoastalEdge(state, eId)) return false;
+    if (isBlockedByPirate(state, eId)) return false;
+    const edge = state.board.edges[eId];
+    return edge.vertices.some((vId) => {
+      const owner = state.vertexOwners[vId];
+      if (owner && owner.playerId === playerId) return true;
+      if (owner && owner.playerId !== playerId) return false;
+      const v = state.board.vertices[vId];
+      return v.adjEdges.some(
+        (adjE) => state.edgeOwners[adjE]?.playerId === playerId && state.edgeOwners[adjE]?.type === 'ship'
+      );
     });
   });
 }
 
 export function getValidSettlementVertices(state, playerId) {
   const player = getPlayerById(state, playerId);
-  if (!player || player.settlementsBuilt >= 5) return [];
+  if (!player || player.kicked || player.settlementsBuilt >= 5) return [];
+  const alreadyHasGold = hasGoldSettlement(state, playerId);
 
   return Object.keys(state.board.vertices).filter((vId) => {
     if (state.vertexOwners[vId]) return false;
+    if (!hasLandHexAtVertex(state, vId)) return false;
+    if (state.mode === 'seafarers' && isGoldVertex(state, vId) && alreadyHasGold) return false;
     const v = state.board.vertices[vId];
-    // Distance rule
     if (v.adjVertices.some((adjId) => state.vertexOwners[adjId])) return false;
-    // Must connect to player's own road
+    // Must connect to player's own road or ship
     return v.adjEdges.some((eId) => state.edgeOwners[eId]?.playerId === playerId);
   });
 }
 
 export function getValidCityVertices(state, playerId) {
   const player = getPlayerById(state, playerId);
-  if (!player || player.citiesBuilt >= 4) return [];
+  if (!player || player.kicked || player.citiesBuilt >= 4) return [];
   return Object.keys(state.vertexOwners).filter(
     (vId) => state.vertexOwners[vId].playerId === playerId && state.vertexOwners[vId].type === 'settlement'
   );
@@ -150,8 +243,13 @@ export function getValidCityVertices(state, playerId) {
 export function getPlayerHarbors(state, playerId) {
   const harbors = new Set();
   for (const [vId, owner] of Object.entries(state.vertexOwners)) {
-    if (owner.playerId === playerId && state.board.vertices[vId].harbor) {
-      harbors.add(state.board.vertices[vId].harbor);
+    const v = state.board.vertices[vId];
+    if (owner.playerId === playerId && v.harbor) {
+      // Pirate Ship blocks harbors attached to its sea hex
+      if (state.board.pirateHexId && v.harborSeaHexId === state.board.pirateHexId) {
+        continue;
+      }
+      harbors.add(v.harbor);
     }
   }
   return harbors;
@@ -175,7 +273,6 @@ export function computeLongestRoad(state, playerId) {
   function dfs(currentVertexId, visitedEdges) {
     let best = visitedEdges.size;
     const owner = state.vertexOwners[currentVertexId];
-    // Opponent settlement/city breaks continuous road through this vertex (unless just starting here, which never happens for opponent vertex)
     if (owner && owner.playerId !== playerId) {
       return best;
     }
@@ -207,7 +304,7 @@ export function computeLongestRoad(state, playerId) {
 }
 
 export function getPlayerPublicVP(state, player) {
-  let vp = player.settlementsBuilt * 1 + player.citiesBuilt * 2;
+  let vp = player.settlementsBuilt * 1 + player.citiesBuilt * 2 + (player.goldBonusVP || 0);
   if (state.longestRoadOwnerId === player.id) vp += 2;
   if (state.largestArmyOwnerId === player.id) vp += 2;
   return vp;
@@ -218,25 +315,23 @@ export function getPlayerTotalVP(state, player) {
 }
 
 function updateAwardsAndCheckWin(state) {
-  // Update longest road
   for (const p of state.players) {
-    p.longestRoadLength = computeLongestRoad(state, p.id);
+    p.longestRoadLength = p.kicked ? 0 : computeLongestRoad(state, p.id);
   }
 
-  // Check if current holder lost or someone beat it
   let bestRoadLen = 4;
   let bestRoadPlayerId = null;
 
   if (state.longestRoadOwnerId) {
     const holder = getPlayerById(state, state.longestRoadOwnerId);
-    if (holder && holder.longestRoadLength >= 5) {
+    if (holder && !holder.kicked && holder.longestRoadLength >= 5) {
       bestRoadLen = holder.longestRoadLength;
       bestRoadPlayerId = holder.id;
     }
   }
 
   for (const p of state.players) {
-    if (p.longestRoadLength >= 5 && p.longestRoadLength > bestRoadLen) {
+    if (!p.kicked && p.longestRoadLength >= 5 && p.longestRoadLength > bestRoadLen) {
       bestRoadLen = p.longestRoadLength;
       bestRoadPlayerId = p.id;
     }
@@ -251,21 +346,67 @@ function updateAwardsAndCheckWin(state) {
     }
   }
 
-  // Check largest army
+  // Largest army
+  let bestArmyCount = 2;
+  let bestArmyPlayerId = null;
+  if (state.largestArmyOwnerId) {
+    const holder = getPlayerById(state, state.largestArmyOwnerId);
+    if (holder && !holder.kicked && holder.knightsPlayed >= 3) {
+      bestArmyCount = holder.knightsPlayed;
+      bestArmyPlayerId = holder.id;
+    }
+  }
   for (const p of state.players) {
-    if (p.knightsPlayed >= 3 && p.knightsPlayed > state.largestArmyCount) {
-      state.largestArmyCount = p.knightsPlayed;
-      state.largestArmyOwnerId = p.id;
-      addLog(state, `${p.name} giành danh hiệu Đội Quân Lớn Nhất (${p.knightsPlayed} Hiệp sĩ, +2 ĐCT)!`, 'award');
+    if (!p.kicked && p.knightsPlayed >= 3 && p.knightsPlayed > bestArmyCount) {
+      bestArmyCount = p.knightsPlayed;
+      bestArmyPlayerId = p.id;
+    }
+  }
+  if (bestArmyPlayerId !== state.largestArmyOwnerId) {
+    state.largestArmyOwnerId = bestArmyPlayerId;
+    state.largestArmyCount = bestArmyCount;
+    if (bestArmyPlayerId) {
+      const winner = getPlayerById(state, bestArmyPlayerId);
+      addLog(state, `${winner.name} giành danh hiệu Đội Quân Lớn Nhất (${bestArmyCount} Hiệp sĩ, +2 ĐCT)!`, 'award');
     }
   }
 
-  // Check win condition (current player on their turn)
   const current = getCurrentPlayer(state);
-  if (getPlayerTotalVP(state, current) >= 10) {
+  if (current && !current.kicked && getPlayerTotalVP(state, current) >= state.winVP) {
     state.phase = 'game_over';
     state.winnerId = current.id;
     addLog(state, `🏆 ${current.name} đã đạt ${getPlayerTotalVP(state, current)} điểm chiến thắng và CHIẾN THẮNG!`, 'win');
+  }
+}
+
+function advanceTurnToNextActive(state) {
+  const n = state.players.length;
+  for (let offset = 1; offset <= n; offset++) {
+    const idx = (state.currentPlayerIndex + offset) % n;
+    if (!state.players[idx].kicked) {
+      state.currentPlayerIndex = idx;
+      return;
+    }
+  }
+}
+
+function advanceSetupStep(state) {
+  state.setupStep += 1;
+  while (
+    state.setupStep < state.setupOrder.length &&
+    state.players[state.setupOrder[state.setupStep]]?.kicked
+  ) {
+    state.setupStep += 1;
+  }
+
+  if (state.setupStep >= state.setupOrder.length) {
+    const firstActive = state.players.findIndex((p) => !p.kicked);
+    state.currentPlayerIndex = firstActive === -1 ? 0 : firstActive;
+    state.phase = 'roll';
+    addLog(state, `Hoàn tất khởi đầu! Lượt của ${getCurrentPlayer(state).name} — hãy tung xúc xắc.`, 'system');
+  } else {
+    state.currentPlayerIndex = state.setupOrder[state.setupStep];
+    state.phase = 'setup_settlement';
   }
 }
 
@@ -275,22 +416,19 @@ export function placeSetupSettlement(state, playerId, vertexId) {
   if (current.id !== playerId) return { error: 'Chưa tới lượt bạn.' };
 
   const valid = getValidSetupSettlementVertices(state);
-  if (!valid.includes(vertexId)) return { error: 'Vị trí đặt nhà không hợp lệ.' };
+  if (!valid.includes(vertexId)) return { error: 'Vị trí đặt nhà không hợp lệ (hoặc thuộc Đảo Vàng).' };
 
   state.vertexOwners[vertexId] = { playerId, type: 'settlement' };
   current.settlementsBuilt += 1;
   state.lastSetupVertexId = vertexId;
 
-  // Second round grants starting resources from adjacent hexes
   const isSecondRound = state.setupStep >= state.players.length;
   if (isSecondRound) {
     const v = state.board.vertices[vertexId];
-    const gained = [];
     for (const hId of v.adjHexes) {
-      const hex = state.board.hexes.find((h) => h.id === hId);
+      const hex = getHexById(state, hId);
       if (hex && hex.resource) {
         current.resources[hex.resource] += 1;
-        gained.push(hex.resource);
       }
     }
     addLog(state, `${current.name} đặt nhà thứ 2 và nhận tài nguyên khởi đầu.`, 'build');
@@ -310,20 +448,11 @@ export function placeSetupRoad(state, playerId, edgeId) {
   const valid = getValidSetupRoadEdges(state, state.lastSetupVertexId);
   if (!valid.includes(edgeId)) return { error: 'Đường phải nối với nhà vừa đặt.' };
 
-  state.edgeOwners[edgeId] = { playerId };
+  state.edgeOwners[edgeId] = { playerId, type: 'road' };
   current.roadsBuilt += 1;
   addLog(state, `${current.name} đặt đường khởi đầu.`, 'build');
 
-  state.setupStep += 1;
-  if (state.setupStep >= state.setupOrder.length) {
-    state.currentPlayerIndex = 0;
-    state.phase = 'roll';
-    addLog(state, `Hoàn tất khởi đầu! Lượt của ${state.players[0].name} — hãy tung xúc xắc.`, 'system');
-  } else {
-    state.currentPlayerIndex = state.setupOrder[state.setupStep];
-    state.phase = 'setup_settlement';
-  }
-
+  advanceSetupStep(state);
   return { ok: true };
 }
 
@@ -342,8 +471,9 @@ export function rollDice(state, playerId) {
   if (sum === 7) {
     const pending = {};
     for (const p of state.players) {
+      if (p.kicked) continue;
       const count = totalCards(p.resources);
-      if (count > 7) {
+      if (count > state.discardLimit) {
         pending[p.id] = Math.floor(count / 2);
       }
     }
@@ -351,29 +481,49 @@ export function rollDice(state, playerId) {
     state.robberReason = 'seven';
     if (Object.keys(pending).length > 0) {
       state.phase = 'discard';
-      addLog(state, `Ra số 7! Người chơi có trên 7 lá bài phải bỏ một nửa.`, 'robber');
+      addLog(state, `Ra số 7! Người chơi có trên ${state.discardLimit} lá bài phải bỏ một nửa.`, 'robber');
     } else {
       state.phase = 'robber';
-      addLog(state, `Ra số 7! ${current.name} hãy di chuyển Tên Cướp.`, 'robber');
+      addLog(
+        state,
+        state.mode === 'seafarers'
+          ? `Ra số 7! ${current.name} hãy di chuyển Tên Cướp hoặc Tàu Cướp Biển.`
+          : `Ra số 7! ${current.name} hãy di chuyển Tên Cướp.`,
+        'robber'
+      );
     }
     return { ok: true };
   }
 
-  // Distribute resources
   const matchingHexes = state.board.hexes.filter(
-    (h) => h.number === sum && h.id !== state.board.robberHexId && h.resource
+    (h) => h.number === sum && h.id !== state.board.robberHexId && h.id !== state.board.pirateHexId
   );
 
   const gainsByPlayer = {};
+  const goldPicks = {};
+
   for (const hex of matchingHexes) {
+    if (hex.terrain === 'gold') {
+      for (const vId of hex.vertices) {
+        const owner = state.vertexOwners[vId];
+        if (!owner) continue;
+        const amount = owner.type === 'city' ? 2 : 1;
+        goldPicks[owner.playerId] = (goldPicks[owner.playerId] || 0) + amount;
+      }
+      continue;
+    }
+
+    if (!hex.resource) continue;
     for (const vId of hex.vertices) {
       const owner = state.vertexOwners[vId];
       if (!owner) continue;
       const amount = owner.type === 'city' ? 2 : 1;
       const p = getPlayerById(state, owner.playerId);
-      p.resources[hex.resource] += amount;
-      gainsByPlayer[p.id] = gainsByPlayer[p.id] || [];
-      gainsByPlayer[p.id].push(`${amount} ${hex.resource}`);
+      if (p && !p.kicked) {
+        p.resources[hex.resource] += amount;
+        gainsByPlayer[p.id] = gainsByPlayer[p.id] || [];
+        gainsByPlayer[p.id].push(`${amount} ${hex.resource}`);
+      }
     }
   }
 
@@ -382,11 +532,55 @@ export function rollDice(state, playerId) {
     .join('; ');
   if (summary) {
     addLog(state, `Thu hoạch: ${summary}.`, 'resource');
-  } else {
+  } else if (Object.keys(goldPicks).length === 0) {
     addLog(state, `Không có ai nhận tài nguyên ở lượt tung này.`, 'resource');
   }
 
-  state.phase = 'action';
+  if (Object.keys(goldPicks).length > 0) {
+    state.pendingGoldPicks = goldPicks;
+    state.phase = 'gold_pick';
+    addLog(state, `🪙 Mỏ Vàng trúng số! Người chơi có nhà trên Đảo Vàng hãy chọn tài nguyên.`, 'resource');
+  } else {
+    state.phase = 'action';
+  }
+  return { ok: true };
+}
+
+export function pickGoldRoll(state, playerId, chosenResources) {
+  if (state.phase !== 'gold_pick') return { error: 'Không phải lúc chọn tài nguyên Mỏ Vàng.' };
+  const needed = state.pendingGoldPicks[playerId];
+  if (!needed) return { error: 'Bạn không có lượt chọn Mỏ Vàng.' };
+  if (!Array.isArray(chosenResources) || chosenResources.length !== needed) {
+    return { error: `Hãy chọn đúng ${needed} tài nguyên.` };
+  }
+  for (const r of chosenResources) {
+    if (!RESOURCES.includes(r)) return { error: 'Tài nguyên không hợp lệ.' };
+  }
+
+  const player = getPlayerById(state, playerId);
+  for (const r of chosenResources) {
+    player.resources[r] += 1;
+  }
+  delete state.pendingGoldPicks[playerId];
+  addLog(state, `🪙 ${player.name} nhận ${chosenResources.join(', ')} từ Mỏ Vàng.`, 'resource');
+
+  if (Object.keys(state.pendingGoldPicks).length === 0) {
+    state.phase = 'action';
+  }
+  return { ok: true };
+}
+
+export function claimGoldResource(state, playerId, resource) {
+  if (state.phase !== 'action') return { error: 'Chỉ dùng được trong lượt hành động.' };
+  const current = getCurrentPlayer(state);
+  if (current.id !== playerId) return { error: 'Chưa tới lượt bạn.' };
+  if (!current.goldBonusVP) return { error: 'Bạn chưa có Nhà trên Đảo Vàng.' };
+  if (state.usedGoldPickThisTurn) return { error: 'Mỗi lượt chỉ được nhận 1 tài nguyên tự chọn từ Đảo Vàng.' };
+  if (!RESOURCES.includes(resource)) return { error: 'Tài nguyên không hợp lệ.' };
+
+  current.resources[resource] += 1;
+  state.usedGoldPickThisTurn = true;
+  addLog(state, `🪙 ${current.name} khai thác Đảo Vàng, chọn nhận 1 ${resource}.`, 'resource');
   return { ok: true };
 }
 
@@ -418,30 +612,52 @@ export function discardCards(state, playerId, cards) {
 }
 
 export function getRobberTargets(state, hexId, moverId) {
-  const hex = state.board.hexes.find((h) => h.id === hexId);
+  const hex = getHexById(state, hexId);
   if (!hex) return [];
   const targetIds = new Set();
+
+  if (hex.terrain === 'sea') {
+    for (const eId of hex.edges) {
+      const owner = state.edgeOwners[eId];
+      if (owner && owner.type === 'ship' && owner.playerId !== moverId) {
+        const p = getPlayerById(state, owner.playerId);
+        if (p && !p.kicked && totalCards(p.resources) > 0) targetIds.add(p.id);
+      }
+    }
+    return [...targetIds];
+  }
+
   for (const vId of hex.vertices) {
     const owner = state.vertexOwners[vId];
     if (owner && owner.playerId !== moverId) {
       const p = getPlayerById(state, owner.playerId);
-      if (totalCards(p.resources) > 0) targetIds.add(p.id);
+      if (p && !p.kicked && totalCards(p.resources) > 0) targetIds.add(p.id);
     }
   }
   return [...targetIds];
 }
 
 export function moveRobber(state, playerId, hexId, stealFromPlayerId = null) {
-  if (state.phase !== 'robber') return { error: 'Không phải lúc di chuyển Tên Cướp.' };
+  if (state.phase !== 'robber') return { error: 'Không phải lúc di chuyển Tên Cướp / Tàu Cướp Biển.' };
   const current = getCurrentPlayer(state);
   if (current.id !== playerId) return { error: 'Chưa tới lượt bạn.' };
-  if (hexId === state.board.robberHexId) return { error: 'Phải đặt Tên Cướp sang ô khác.' };
 
-  const hex = state.board.hexes.find((h) => h.id === hexId);
+  const hex = getHexById(state, hexId);
   if (!hex) return { error: 'Ô không tồn tại.' };
 
-  state.board.robberHexId = hexId;
+  const isSea = hex.terrain === 'sea';
+  if (isSea && state.mode !== 'seafarers') return { error: 'Ô không hợp lệ.' };
+  if (!isSea && hexId === state.board.robberHexId) return { error: 'Phải đặt Tên Cướp sang ô khác.' };
+  if (isSea && hexId === state.board.pirateHexId) return { error: 'Phải đặt Tàu Cướp Biển sang ô biển khác.' };
+
+  if (isSea) {
+    state.board.pirateHexId = hexId;
+  } else {
+    state.board.robberHexId = hexId;
+  }
+
   const targets = getRobberTargets(state, hexId, playerId);
+  const label = isSea ? 'Tàu Cướp Biển ⛵' : 'Tên Cướp 🏴‍☠️';
 
   if (targets.length > 0) {
     const chosenId = targets.includes(stealFromPlayerId) ? stealFromPlayerId : targets[0];
@@ -462,10 +678,10 @@ export function moveRobber(state, playerId, hexId, stealFromPlayerId = null) {
         victimName: victim.name,
         resource: stolen,
       };
-      addLog(state, `🏴‍☠️ ${current.name} đặt Tên Cướp và cướp 1 lá từ ${victim.name}.`, 'robber');
+      addLog(state, `${label} ${current.name} chặn ô và cướp 1 lá từ ${victim.name}.`, 'robber');
     }
   } else {
-    addLog(state, `🏴‍☠️ ${current.name} di chuyển Tên Cướp.`, 'robber');
+    addLog(state, `${label} ${current.name} di chuyển ${isSea ? 'Tàu Cướp Biển' : 'Tên Cướp'}.`, 'robber');
   }
 
   state.robberReason = null;
@@ -484,7 +700,7 @@ export function buildRoad(state, playerId, edgeId) {
   if (!valid.includes(edgeId)) return { error: 'Vị trí xây đường không hợp lệ.' };
 
   if (!isFree) spendResources(current, BUILD_COSTS.road);
-  state.edgeOwners[edgeId] = { playerId };
+  state.edgeOwners[edgeId] = { playerId, type: 'road' };
   current.roadsBuilt += 1;
   addLog(state, `🛣️ ${current.name} xây 1 con đường.`, 'build');
 
@@ -495,6 +711,26 @@ export function buildRoad(state, playerId, edgeId) {
       state.phase = 'action';
     }
   }
+
+  updateAwardsAndCheckWin(state);
+  return { ok: true };
+}
+
+export function buildShip(state, playerId, edgeId) {
+  if (state.mode !== 'seafarers') return { error: 'Chỉ dùng trong chế độ Biển Khơi (5-8 người).' };
+  if (state.phase !== 'action') return { error: 'Chưa thể đóng thuyền lúc này.' };
+  const current = getCurrentPlayer(state);
+  if (current.id !== playerId) return { error: 'Chưa tới lượt bạn.' };
+  if (!hasCoastalSettlement(state, playerId)) return { error: 'Cần có ít nhất 1 Nhà sát biển mới được đóng Thuyền.' };
+  if (!hasResources(current, BUILD_COSTS.ship)) return { error: 'Không đủ 1 Gỗ + 1 Cừu.' };
+
+  const valid = getValidShipEdges(state, playerId);
+  if (!valid.includes(edgeId)) return { error: 'Vị trí đặt thuyền không hợp lệ (hoặc đang bị Tàu Cướp Biển chặn).' };
+
+  spendResources(current, BUILD_COSTS.ship);
+  state.edgeOwners[edgeId] = { playerId, type: 'ship' };
+  current.shipsBuilt += 1;
+  addLog(state, `⛵ ${current.name} đóng 1 chiếc Thuyền ra khơi.`, 'build');
 
   updateAwardsAndCheckWin(state);
   return { ok: true };
@@ -512,7 +748,13 @@ export function buildSettlement(state, playerId, vertexId) {
   spendResources(current, BUILD_COSTS.settlement);
   state.vertexOwners[vertexId] = { playerId, type: 'settlement' };
   current.settlementsBuilt += 1;
-  addLog(state, `🏠 ${current.name} xây 1 Nhà mới!`, 'build');
+
+  if (state.mode === 'seafarers' && isGoldVertex(state, vertexId) && current.goldBonusVP === 0) {
+    current.goldBonusVP = 1;
+    addLog(state, `🪙 ${current.name} đặt chân lên Đảo Vàng (+1 ĐCT thưởng & quyền chọn 1 tài nguyên mỗi lượt)!`, 'award');
+  } else {
+    addLog(state, `🏠 ${current.name} xây 1 Nhà mới!`, 'build');
+  }
 
   updateAwardsAndCheckWin(state);
   return { ok: true };
@@ -618,7 +860,7 @@ export function playDevCard(state, playerId, cardType, payload = {}) {
     }
     let stolenTotal = 0;
     for (const p of state.players) {
-      if (p.id === playerId) continue;
+      if (p.id === playerId || p.kicked) continue;
       const amt = p.resources[resource] || 0;
       p.resources[resource] = 0;
       stolenTotal += amt;
@@ -683,11 +925,12 @@ export function respondTrade(state, playerId, accept) {
 
   const responder = getPlayerById(state, playerId);
   const proposer = getPlayerById(state, trade.fromId);
-  if (!responder || !proposer) return { error: 'Người chơi không hợp lệ.' };
+  if (!responder || !proposer || responder.kicked) return { error: 'Người chơi không hợp lệ.' };
 
   if (!accept) {
     if (!trade.declinedBy.includes(playerId)) trade.declinedBy.push(playerId);
-    if (trade.declinedBy.length >= state.players.length - 1) {
+    const activeOthers = state.players.filter((p) => !p.kicked && p.id !== trade.fromId).length;
+    if (trade.declinedBy.length >= activeOthers) {
       state.activeTrade = null;
       addLog(state, `❌ Đề xuất giao dịch của ${proposer.name} bị từ chối hết.`, 'trade');
     }
@@ -727,8 +970,9 @@ export function endTurn(state, playerId) {
 
   state.activeTrade = null;
   state.playedDevCardThisTurn = false;
+  state.usedGoldPickThisTurn = false;
   state.dice = null;
-  state.currentPlayerIndex = (state.currentPlayerIndex + 1) % state.players.length;
+  advanceTurnToNextActive(state);
   state.turnNumber += 1;
   state.phase = 'roll';
 
@@ -737,11 +981,136 @@ export function endTurn(state, playerId) {
   return { ok: true };
 }
 
-export function sanitizeStateForPlayer(state, viewerId) {
+export function kickPlayerForAfk(state, playerId) {
+  const player = getPlayerById(state, playerId);
+  if (!player || player.kicked) return;
+
+  player.kicked = true;
+  player.resources = emptyResources();
+  player.settlementsBuilt = 0;
+  player.citiesBuilt = 0;
+  player.roadsBuilt = 0;
+  player.shipsBuilt = 0;
+  player.goldBonusVP = 0;
+  player.knightsPlayed = 0;
+  player.vpCards = 0;
+
+  for (const [vId, owner] of Object.entries(state.vertexOwners)) {
+    if (owner.playerId === playerId) delete state.vertexOwners[vId];
+  }
+  for (const [eId, owner] of Object.entries(state.edgeOwners)) {
+    if (owner.playerId === playerId) delete state.edgeOwners[eId];
+  }
+
+  delete state.pendingDiscards[playerId];
+  delete state.pendingGoldPicks[playerId];
+  if (state.activeTrade?.fromId === playerId) state.activeTrade = null;
+
+  addLog(state, `🚫 ${player.name} bị kick do AFK 3 lượt liên tiếp — thu hồi toàn bộ nhà, đường & thuyền!`, 'robber');
+
+  updateAwardsAndCheckWin(state);
+
+  const activePlayers = state.players.filter((p) => !p.kicked);
+  if (activePlayers.length < 2) {
+    state.phase = 'game_over';
+    state.winnerId = activePlayers[0]?.id || null;
+    if (activePlayers[0]) {
+      addLog(state, `🏆 Chỉ còn ${activePlayers[0].name} trên bàn — CHIẾN THẮNG!`, 'win');
+    }
+    return;
+  }
+
+  if (state.phase === 'discard' && Object.keys(state.pendingDiscards).length === 0) {
+    state.phase = 'robber';
+  } else if (state.phase === 'gold_pick' && Object.keys(state.pendingGoldPicks).length === 0) {
+    state.phase = 'action';
+  }
+
+  const current = getCurrentPlayer(state);
+  if (current?.id === playerId) {
+    if (state.phase === 'setup_settlement' || state.phase === 'setup_road') {
+      advanceSetupStep(state);
+    } else {
+      state.activeTrade = null;
+      state.playedDevCardThisTurn = false;
+      state.usedGoldPickThisTurn = false;
+      state.freeRoadsRemaining = 0;
+      state.dice = null;
+      advanceTurnToNextActive(state);
+      state.turnNumber += 1;
+      state.phase = 'roll';
+      addLog(state, `➡️ Chuyển lượt sang ${getCurrentPlayer(state).name}!`, 'system');
+    }
+  }
+}
+
+export function autoActTimeout(state, playerId) {
+  const player = getPlayerById(state, playerId);
+  if (!player || player.kicked) return;
+
+  if (state.phase === 'discard' && state.pendingDiscards[playerId]) {
+    const needed = state.pendingDiscards[playerId];
+    const toDiscard = emptyResources();
+    let rem = needed;
+    const sorted = [...RESOURCES].sort((a, b) => player.resources[b] - player.resources[a]);
+    while (rem > 0) {
+      for (const r of sorted) {
+        if (rem <= 0) break;
+        if (player.resources[r] - toDiscard[r] > 0) {
+          toDiscard[r] += 1;
+          rem -= 1;
+        }
+      }
+    }
+    discardCards(state, playerId, toDiscard);
+    return;
+  }
+
+  if (state.phase === 'gold_pick' && state.pendingGoldPicks[playerId]) {
+    const needed = state.pendingGoldPicks[playerId];
+    const picks = [];
+    for (let i = 0; i < needed; i++) {
+      const scarcest = [...RESOURCES].sort((a, b) => player.resources[a] - player.resources[b])[0];
+      picks.push(scarcest);
+    }
+    pickGoldRoll(state, playerId, picks);
+    return;
+  }
+
+  const current = getCurrentPlayer(state);
+  if (current?.id !== playerId) return;
+
+  if (state.phase === 'setup_settlement') {
+    const valid = getValidSetupSettlementVertices(state);
+    if (valid.length > 0) placeSetupSettlement(state, playerId, valid[0]);
+  } else if (state.phase === 'setup_road') {
+    const valid = getValidSetupRoadEdges(state, state.lastSetupVertexId);
+    if (valid.length > 0) placeSetupRoad(state, playerId, valid[0]);
+  } else if (state.phase === 'roll') {
+    rollDice(state, playerId);
+  } else if (state.phase === 'robber') {
+    const candidates = state.board.hexes.filter(
+      (h) => h.terrain !== 'sea' && h.id !== state.board.robberHexId
+    );
+    if (candidates.length > 0) moveRobber(state, playerId, candidates[0].id, null);
+  } else if (state.phase === 'road_building') {
+    state.freeRoadsRemaining = 0;
+    state.phase = 'action';
+    endTurn(state, playerId);
+  } else if (state.phase === 'action') {
+    endTurn(state, playerId);
+  }
+}
+
+export function sanitizeStateForPlayer(state, viewerId, turnDeadline = null, afkMap = {}) {
   const isGameOver = state.phase === 'game_over';
   const current = getCurrentPlayer(state);
 
   return {
+    mode: state.mode,
+    winVP: state.winVP,
+    discardLimit: state.discardLimit,
+    turnDeadline,
     board: state.board,
     vertexOwners: state.vertexOwners,
     edgeOwners: state.edgeOwners,
@@ -751,8 +1120,10 @@ export function sanitizeStateForPlayer(state, viewerId) {
     turnNumber: state.turnNumber,
     dice: state.dice,
     playedDevCardThisTurn: state.playedDevCardThisTurn,
+    usedGoldPickThisTurn: state.usedGoldPickThisTurn,
     freeRoadsRemaining: state.freeRoadsRemaining,
     pendingDiscards: state.pendingDiscards,
+    pendingGoldPicks: state.pendingGoldPicks,
     activeTrade: state.activeTrade,
     longestRoadOwnerId: state.longestRoadOwnerId,
     longestRoadLength: state.longestRoadLength,
@@ -788,6 +1159,10 @@ export function sanitizeStateForPlayer(state, viewerId) {
         (state.phase === 'action' || state.phase === 'road_building') && current?.id === viewerId
           ? getValidRoadEdges(state, viewerId)
           : [],
+      ship:
+        state.phase === 'action' && current?.id === viewerId
+          ? getValidShipEdges(state, viewerId)
+          : [],
       settlement:
         state.phase === 'action' && current?.id === viewerId
           ? getValidSettlementVertices(state, viewerId)
@@ -804,12 +1179,16 @@ export function sanitizeStateForPlayer(state, viewerId) {
         name: p.name,
         color: p.color,
         isBot: p.isBot,
+        kicked: Boolean(p.kicked),
+        afkStrikes: afkMap[p.id] || 0,
         resourceCount: totalCards(p.resources),
         resources: isSelf || isGameOver ? p.resources : null,
         devCardCount: p.devCards.filter((c) => !c.used).length,
         devCards: isSelf || isGameOver ? p.devCards : null,
         knightsPlayed: p.knightsPlayed,
+        goldBonusVP: p.goldBonusVP || 0,
         roadsBuilt: p.roadsBuilt,
+        shipsBuilt: p.shipsBuilt || 0,
         settlementsBuilt: p.settlementsBuilt,
         citiesBuilt: p.citiesBuilt,
         longestRoadLength: p.longestRoadLength,

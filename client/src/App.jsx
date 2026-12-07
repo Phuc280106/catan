@@ -6,6 +6,7 @@ import {
   DevCardResourceModal,
   DiscardModal,
   GameOverModal,
+  GoldPickModal,
   RobberStealModal,
   RulesModal,
   TradeModal,
@@ -24,6 +25,7 @@ function canAfford(resources, cost) {
 export default function App() {
   const [connected, setConnected] = useState(socket.connected);
   const [playerName, setPlayerName] = useState(() => sessionStorage.getItem('catan_name') || '');
+  const [roomMode, setRoomMode] = useState('standard'); // 'standard' | 'seafarers'
   const [joinCode, setJoinCode] = useState('');
   const [room, setRoom] = useState(null);
   const [gameState, setGameState] = useState(null);
@@ -31,9 +33,11 @@ export default function App() {
   const [roomCode, setRoomCode] = useState(() => sessionStorage.getItem('catan_roomCode') || null);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const [buildMode, setBuildMode] = useState(null); // null | 'road' | 'settlement' | 'city'
+  const [buildMode, setBuildMode] = useState(null); // null | 'road' | 'ship' | 'settlement' | 'city'
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
+  const [showGoldClaimModal, setShowGoldClaimModal] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(null);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
   const [showDevDrawer, setShowDevDrawer] = useState(false);
   const [devModalMode, setDevModalMode] = useState(null); // null | 'yearOfPlenty' | 'monopoly'
@@ -208,11 +212,20 @@ export default function App() {
       setTimeout(() => setErrorMsg(''), 3500);
     }
 
+    function onKickedAfk(msg) {
+      sound.playError();
+      alert(msg || 'Bạn đã bị kick do AFK 3 lượt liên tiếp.');
+      sessionStorage.removeItem('catan_roomCode');
+      sessionStorage.removeItem('catan_playerId');
+      window.location.reload();
+    }
+
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('room_update', onRoomUpdate);
     socket.on('game_state', onGameState);
     socket.on('action_error', onActionError);
+    socket.on('kicked_afk', onKickedAfk);
 
     return () => {
       socket.off('connect', onConnect);
@@ -220,8 +233,24 @@ export default function App() {
       socket.off('room_update', onRoomUpdate);
       socket.off('game_state', onGameState);
       socket.off('action_error', onActionError);
+      socket.off('kicked_afk', onKickedAfk);
     };
   }, []);
+
+  useEffect(() => {
+    const deadline = gameState?.turnDeadline;
+    if (!deadline) {
+      setSecondsLeft(null);
+      return;
+    }
+    const update = () => {
+      const diff = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setSecondsLeft(diff);
+    };
+    update();
+    const id = setInterval(update, 500);
+    return () => clearInterval(id);
+  }, [gameState?.turnDeadline]);
 
   function saveSession(code, id, name) {
     sessionStorage.setItem('catan_roomCode', code);
@@ -234,7 +263,7 @@ export default function App() {
   function handleCreateRoom(e) {
     e.preventDefault();
     const name = playerName.trim() || 'Chủ phòng';
-    socket.emit('create_room', { playerName: name }, (res) => {
+    socket.emit('create_room', { playerName: name, mode: roomMode }, (res) => {
       if (res?.error) return setErrorMsg(res.error);
       saveSession(res.code, res.playerId, name);
     });
@@ -313,6 +342,28 @@ export default function App() {
               />
             </div>
 
+            <div className="input-group">
+              <label>Chế độ bàn chơi</label>
+              <div className="mode-selector">
+                <button
+                  type="button"
+                  className={`mode-btn ${roomMode === 'standard' ? 'active' : ''}`}
+                  onClick={() => setRoomMode('standard')}
+                >
+                  <strong>🏝️ Bàn Chuẩn (2–4 người)</strong>
+                  <small>19 ô • 10 ĐCT • Giữ tối đa 7 lá</small>
+                </button>
+                <button
+                  type="button"
+                  className={`mode-btn ${roomMode === 'seafarers' ? 'active' : ''}`}
+                  onClick={() => setRoomMode('seafarers')}
+                >
+                  <strong>🌊 Biển Khơi (5–8 người)</strong>
+                  <small>37 ô • Đảo Vàng • Thuyền • 12 ĐCT</small>
+                </button>
+              </div>
+            </div>
+
             <div className="home-actions">
               <button className="btn-primary" onClick={handleCreateRoom}>
                 + Tạo phòng mới
@@ -347,7 +398,26 @@ export default function App() {
               </button>
             </div>
 
-            <h3>Người chơi trong phòng ({room.players.length}/4)</h3>
+            {room.hostId === playerId && (
+              <div className="mode-selector compact" style={{ marginBottom: 12 }}>
+                <button
+                  type="button"
+                  className={`mode-btn ${room.mode === 'standard' ? 'active' : ''}`}
+                  onClick={() => socket.emit('set_room_mode', { mode: 'standard' })}
+                >
+                  🏝️ Chuẩn (tối đa 4)
+                </button>
+                <button
+                  type="button"
+                  className={`mode-btn ${room.mode === 'seafarers' ? 'active' : ''}`}
+                  onClick={() => socket.emit('set_room_mode', { mode: 'seafarers' })}
+                >
+                  🌊 Biển Khơi (tối đa 8)
+                </button>
+              </div>
+            )}
+
+            <h3>Người chơi trong phòng ({room.players.length}/{room.maxPlayers || 4})</h3>
             <div className="lobby-players">
               {room.players.map((p) => {
                 const isSelf = p.id === playerId;
@@ -397,7 +467,7 @@ export default function App() {
             <div className="lobby-footer">
               {room.hostId === playerId ? (
                 <>
-                  {room.players.length < 4 && (
+                  {room.players.length < (room.maxPlayers || 4) && (
                     <button className="btn-secondary" onClick={() => socket.emit('add_bot')}>
                       🤖 + Thêm Bot AI
                     </button>
@@ -427,6 +497,7 @@ export default function App() {
   const isMyTurn = gameState.currentPlayerId === playerId;
   const isHost = room?.hostId === playerId;
   const myDiscardNeeded = gameState.pendingDiscards?.[playerId] || 0;
+  const myGoldPickNeeded = gameState.pendingGoldPicks?.[playerId] || 0;
 
   function getPhaseMessage() {
     if (gameState.phase === 'game_over') return '🏆 Trận đấu đã kết thúc!';
@@ -434,6 +505,11 @@ export default function App() {
       return myDiscardNeeded > 0
         ? `⚠️ Bạn phải bỏ ${myDiscardNeeded} lá bài vì ra số 7!`
         : '⏳ Đang chờ người chơi khác bỏ bài...';
+    }
+    if (gameState.phase === 'gold_pick') {
+      return myGoldPickNeeded > 0
+        ? `🪙 Mỏ Vàng trúng số! Hãy chọn ${myGoldPickNeeded} tài nguyên tuỳ thích.`
+        : '⏳ Đang chờ người chơi trên Đảo Vàng chọn tài nguyên...';
     }
     const name = isMyTurn ? 'Bạn' : currentPlayer?.name;
     switch (gameState.phase) {
@@ -444,11 +520,16 @@ export default function App() {
       case 'roll':
         return isMyTurn ? '🎲 Lượt của bạn: Hãy tung xúc xắc!' : `⏳ Đang chờ ${name} tung xúc xắc...`;
       case 'robber':
-        return isMyTurn ? '🥷 Chọn 1 ô đất mới trên bản đồ để di chuyển Tên Cướp!' : `⏳ ${name} đang di chuyển Tên Cướp...`;
+        return isMyTurn
+          ? gameState.mode === 'seafarers'
+            ? '🥷 Chọn ô đất (dời Tên Cướp) hoặc ô biển (dời Tàu Cướp Biển)!'
+            : '🥷 Chọn 1 ô đất mới trên bản đồ để di chuyển Tên Cướp!'
+          : `⏳ ${name} đang di chuyển Tên Cướp...`;
       case 'road_building':
         return isMyTurn ? `🛣️ Thẻ Mở Đường: Chọn vị trí xây ${gameState.freeRoadsRemaining} con đường miễn phí.` : `⏳ ${name} đang xây đường miễn phí...`;
       case 'action':
         if (buildMode === 'road') return '🛣️ Chọn cạnh vàng trên bản đồ để xây Đường (hoặc bấm lại nút để huỷ).';
+        if (buildMode === 'ship') return '⛵ Chọn cạnh xanh trên bản đồ để đóng Thuyền ra khơi.';
         if (buildMode === 'settlement') return '🏠 Chọn giao điểm vàng trên bản đồ để xây Nhà.';
         if (buildMode === 'city') return '🏰 Chọn Nhà của bạn có viền vàng để nâng cấp Thành phố.';
         return isMyTurn ? '⚡ Lượt của bạn: Xây dựng, Giao dịch, Dùng thẻ hoặc Kết thúc lượt.' : `⏳ ${name} đang hành động...`;
@@ -461,11 +542,21 @@ export default function App() {
     const hex = gameState.board.hexes.find((h) => h.id === hexId);
     if (!hex) return;
     const targetsSet = new Set();
-    for (const vId of hex.vertices) {
-      const owner = gameState.vertexOwners[vId];
-      if (owner && owner.playerId !== playerId) {
-        const p = gameState.players.find((pl) => pl.id === owner.playerId);
-        if (p && p.resourceCount > 0) targetsSet.add(p.id);
+    if (hex.terrain === 'sea') {
+      for (const eId of hex.edges) {
+        const owner = gameState.edgeOwners[eId];
+        if (owner && owner.type === 'ship' && owner.playerId !== playerId) {
+          const p = gameState.players.find((pl) => pl.id === owner.playerId);
+          if (p && !p.kicked && p.resourceCount > 0) targetsSet.add(p.id);
+        }
+      }
+    } else {
+      for (const vId of hex.vertices) {
+        const owner = gameState.vertexOwners[vId];
+        if (owner && owner.playerId !== playerId) {
+          const p = gameState.players.find((pl) => pl.id === owner.playerId);
+          if (p && !p.kicked && p.resourceCount > 0) targetsSet.add(p.id);
+        }
       }
     }
     const targets = [...targetsSet];
@@ -499,6 +590,11 @@ export default function App() {
             <span className="brand-mini">🏝️ CATAN</span>
             <span className="room-pill">Phòng: <strong>{roomCode}</strong></span>
             <span className="turn-pill">Lượt #{gameState.turnNumber}</span>
+            {secondsLeft !== null && (
+              <span className={`timer-pill ${secondsLeft <= 15 ? 'urgent' : ''}`} title="Thời gian còn lại của lượt">
+                ⏱️ {secondsLeft}s
+              </span>
+            )}
           </div>
 
           <div className="top-right">
@@ -587,25 +683,27 @@ export default function App() {
             const inVoice = isSelf ? micActive : Boolean(voicePeers[p.id]);
             const isPeerMuted = isSelf ? micMuted : voicePeers[p.id]?.muted;
             return (
-              <div key={p.id} className={`player-pill-card ${isTurn ? 'active-turn' : ''}`}>
+              <div key={p.id} className={`player-pill-card ${isTurn ? 'active-turn' : ''} ${p.kicked ? 'kicked' : ''}`}>
                 <div className="player-pill-head">
                   <span className="dot" style={{ background: p.color.hex }} />
                   <strong className="player-pill-name">{p.name}{isSelf ? ' (Bạn)' : ''}</strong>
                   {p.isBot && <span className="badge bot">Bot</span>}
+                  {p.kicked && <span className="badge afk">AFK</span>}
                   {inVoice && (
                     <span className={`voice-badge ${isPeerMuted ? 'muted' : 'live'}`} title={isPeerMuted ? 'Mic tắt' : 'Đang bật mic'}>
                       {isPeerMuted ? '🔇' : '🎙️'}
                     </span>
                   )}
                   <span className="vp-badge">
-                    {isSelf && p.totalVP !== p.publicVP ? `${p.publicVP}(+${p.totalVP - p.publicVP})` : p.publicVP}⭐
+                    {isSelf && p.totalVP !== p.publicVP ? `${p.publicVP}(+${p.totalVP - p.publicVP})` : p.publicVP}/{gameState.winVP || 10}⭐
                   </span>
                 </div>
                 <div className="player-pill-stats">
                   <span title="Bài tài nguyên">🃏{p.resourceCount}</span>
                   <span title="Thẻ phát triển">📜{p.devCardCount}</span>
-                  <span title="Đường dài nhất">🛣️{p.longestRoadLength}</span>
+                  <span title="Đường/Hải trình dài nhất">🛣️{p.longestRoadLength}</span>
                   <span title="Hiệp sĩ đã dùng">⚔️{p.knightsPlayed}</span>
+                  {p.goldBonusVP > 0 && <span className="award-badge" title="Đảo Vàng (+1 ĐCT)">🪙Vàng</span>}
                   {gameState.longestRoadOwnerId === p.id && <span className="award-badge">🏆Đường</span>}
                   {gameState.largestArmyOwnerId === p.id && <span className="award-badge">🛡️Quân</span>}
                 </div>
@@ -702,6 +800,7 @@ export default function App() {
           onPlaceSetupSettlement={(vertexId) => socket.emit('place_setup_settlement', { vertexId })}
           onPlaceSetupRoad={(edgeId) => socket.emit('place_setup_road', { edgeId })}
           onBuildRoad={(edgeId) => socket.emit('build_road', { edgeId })}
+          onBuildShip={(edgeId) => socket.emit('build_ship', { edgeId })}
           onBuildSettlement={(vertexId) => socket.emit('build_settlement', { vertexId })}
           onBuildCity={(vertexId) => socket.emit('build_city', { vertexId })}
           onSelectRobberHex={handleSelectRobberHex}
@@ -737,6 +836,38 @@ export default function App() {
               <span className="dock-btn-label">Đường</span>
               <small>🌲🧱</small>
             </button>
+
+            {gameState.mode === 'seafarers' && (
+              <button
+                className={`dock-btn ${buildMode === 'ship' ? 'selected' : ''}`}
+                disabled={!isMyTurn || gameState.phase !== 'action' || !canAfford(myPlayer.resources, BUILD_COSTS.ship) || (gameState.validPlacements.ship?.length || 0) === 0}
+                onClick={() => {
+                  sound.playClick();
+                  setBuildMode(buildMode === 'ship' ? null : 'ship');
+                }}
+                title="Đóng Thuyền (cần Nhà sát biển): 1 Gỗ + 1 Cừu"
+              >
+                <span className="dock-btn-icon">⛵</span>
+                <span className="dock-btn-label">Thuyền</span>
+                <small>🌲🐑</small>
+              </button>
+            )}
+
+            {gameState.mode === 'seafarers' && myPlayer.goldBonusVP > 0 && (
+              <button
+                className="dock-btn gold-claim"
+                disabled={!isMyTurn || gameState.phase !== 'action' || gameState.usedGoldPickThisTurn}
+                onClick={() => {
+                  sound.playClick();
+                  setShowGoldClaimModal(true);
+                }}
+                title="Quyền lợi Đảo Vàng: chọn miễn phí 1 tài nguyên mỗi lượt"
+              >
+                <span className="dock-btn-icon">🪙</span>
+                <span className="dock-btn-label">Đảo Vàng</span>
+                <small>{gameState.usedGoldPickThisTurn ? 'Đã nhận' : '+1 tự chọn'}</small>
+              </button>
+            )}
 
             <button
               className={`dock-btn ${buildMode === 'settlement' ? 'selected' : ''}`}
@@ -886,6 +1017,28 @@ export default function App() {
           needed={myDiscardNeeded}
           myResources={myPlayer.resources}
           onSubmit={(cards) => socket.emit('discard_cards', { cards })}
+        />
+      )}
+
+      {myGoldPickNeeded > 0 && gameState.phase === 'gold_pick' && (
+        <GoldPickModal
+          count={myGoldPickNeeded}
+          title="🪙 Mỏ Vàng Trúng Số!"
+          subtitle={`Bạn được chọn ${myGoldPickNeeded} tài nguyên tuỳ thích từ Mỏ Vàng:`}
+          onSubmit={(resources) => socket.emit('pick_gold_roll', { resources })}
+        />
+      )}
+
+      {showGoldClaimModal && (
+        <GoldPickModal
+          count={1}
+          title="🪙 Khai Thác Đảo Vàng"
+          subtitle="Chọn miễn phí 1 tài nguyên tuỳ thích cho lượt này:"
+          onSubmit={([resource]) => {
+            socket.emit('claim_gold_resource', { resource });
+            setShowGoldClaimModal(false);
+          }}
+          onCancel={() => setShowGoldClaimModal(false)}
         />
       )}
 

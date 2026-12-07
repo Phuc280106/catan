@@ -325,6 +325,47 @@ export function GameOverModal({ state, isHost, onRestart }) {
   );
 }
 
+export function GoldPickModal({ count, title, subtitle, onSubmit, onCancel }) {
+  const [picks, setPicks] = useState(Array(count).fill('wood'));
+
+  function setPickAt(idx, res) {
+    const next = [...picks];
+    next[idx] = res;
+    setPicks(next);
+  }
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal-card">
+        <h3>{title || '🪙 Đảo Vàng — Chọn Tài Nguyên'}</h3>
+        <p className="hint">{subtitle || `Hãy chọn ${count} tài nguyên tuỳ thích:`}</p>
+        {picks.map((val, idx) => (
+          <div key={idx} style={{ marginTop: 10 }}>
+            {count > 1 && <label className="hint">Tài nguyên #{idx + 1}:</label>}
+            <div className="res-chip-group">
+              {RESOURCES.map((r) => (
+                <button
+                  key={r}
+                  className={`res-chip ${val === r ? 'active' : ''}`}
+                  onClick={() => setPickAt(idx, r)}
+                >
+                  {RESOURCE_META[r].emoji} {RESOURCE_META[r].label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div className="modal-actions">
+          {onCancel && <button className="btn-ghost" onClick={onCancel}>Huỷ</button>}
+          <button className="btn-primary" onClick={() => onSubmit(picks)}>
+            Xác nhận nhận {count} lá
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function RulesModal({ onClose }) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -350,9 +391,20 @@ export function RulesModal({ onClose }) {
             <h4>🛠️ Chi phí xây dựng</h4>
             <ul>
               <li>🛣️ <strong>Đường:</strong> 🌲1 Gỗ + 🧱1 Gạch</li>
+              <li>⛵ <strong>Thuyền (bàn 5-8):</strong> 🌲1 Gỗ + 🐑1 Cừu</li>
               <li>🏠 <strong>Nhà:</strong> 🌲1 Gỗ + 🧱1 Gạch + 🐑1 Cừu + 🌾1 Lúa</li>
               <li>🏰 <strong>Thành phố:</strong> 🌾2 Lúa + ⛰️3 Đá</li>
               <li>🃏 <strong>Thẻ Phát Triển:</strong> 🐑1 Cừu + 🌾1 Lúa + ⛰️1 Đá</li>
+            </ul>
+          </div>
+
+          <div className="rules-block">
+            <h4>🌊 Chế độ Biển Khơi (5–8 người, 37 ô, 12 ĐCT)</h4>
+            <ul>
+              <li><strong>Đóng Thuyền:</strong> Phải có ít nhất <strong>1 Nhà sát biển</strong> mới được đóng Thuyền ra khơi.</li>
+              <li><strong>Đảo Vàng:</strong> Không được đặt Nhà khởi đầu lên Đảo Vàng — phải đóng Thuyền ra mới xây được. Mỗi người tối đa <strong>1 Nhà</strong> trên Đảo Vàng, được cộng <strong>+1 ĐCT thưởng</strong> và <strong>mỗi lượt tự chọn 1 tài nguyên</strong> (cộng thêm khi Mỏ Vàng trúng số).</li>
+              <li><strong>Tàu Cướp Biển:</strong> Ra số 7 hoặc Hiệp Sĩ có thể dời Tàu Cướp Biển sang ô biển để chặn Cảng, chặn đóng thuyền và cướp bài người có Thuyền ở ô đó.</li>
+              <li><strong>Giới hạn bài &amp; AFK:</strong> Cầm tối đa <strong>10 lá</strong> khi ra số 7. Mỗi lượt có <strong>60 giây</strong>; AFK 3 lượt liên tiếp sẽ bị kick &amp; thu hồi công trình.</li>
             </ul>
           </div>
 

@@ -1397,6 +1397,80 @@ input[type="text"]:focus {
   font-size: 0.88rem;
 }
 
+.board-wrapper.seafarers-board {
+  aspect-ratio: 910 / 840;
+}
+
+.mode-selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.mode-btn {
+  background: #0f172a;
+  color: #cbd5e1;
+  border: 1.5px solid #334155;
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.mode-btn small {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.mode-btn.active {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.mode-selector.compact .mode-btn {
+  padding: 7px 10px;
+  font-size: 0.8rem;
+  align-items: center;
+}
+
+.timer-pill {
+  background: #1e293b;
+  border: 1px solid #38bdf8;
+  color: #bae6fd;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.timer-pill.urgent {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  animation: pulseGlow 0.9s ease-in-out infinite;
+}
+
+.player-pill-card.kicked {
+  opacity: 0.42;
+  filter: grayscale(0.8);
+}
+
+.badge.afk {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+
+.dock-btn.gold-claim {
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.18);
+  color: #fde68a;
+}
+
 .hint {
   color: var(--muted);
   font-size: 0.85rem;

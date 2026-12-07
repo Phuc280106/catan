@@ -128,6 +128,27 @@ function TerrainArt({ terrain, x, y }) {
         </g>
       );
 
+    case 'sea':
+      return (
+        <g transform={`translate(${x}, ${y})`}>
+          <path d="M -28 -10 Q -14 -17 0 -10 T 28 -10" fill="none" stroke="rgba(186, 230, 253, 0.35)" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M -22 12 Q -10 6 2 12 T 24 12" fill="none" stroke="rgba(186, 230, 253, 0.28)" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      );
+
+    case 'gold':
+      return (
+        <g transform={`translate(${x}, ${y})`}>
+          <polygon points="-24,22 -6,-18 14,22" fill="#b45309" />
+          <polygon points="-2,24 18,-14 36,24" fill="#92400e" />
+          {/* Gold nuggets */}
+          <circle cx="-12" cy="-14" r="7" fill="#fde047" stroke="#b45309" strokeWidth="1.5" />
+          <circle cx="8" cy="-22" r="9" fill="#facc15" stroke="#a16207" strokeWidth="1.5" />
+          <circle cx="22" cy="-10" r="6" fill="#fef08a" stroke="#b45309" strokeWidth="1.5" />
+          <text x="0" y="-26" textAnchor="middle" fontSize="13">✨</text>
+        </g>
+      );
+
     default:
       return null;
   }
@@ -140,6 +161,7 @@ export default function HexBoard({
   onPlaceSetupSettlement,
   onPlaceSetupRoad,
   onBuildRoad,
+  onBuildShip,
   onBuildSettlement,
   onBuildCity,
   onSelectRobberHex,
@@ -167,10 +189,15 @@ export default function HexBoard({
       ? validPlacements.setupRoad
       : phase === 'road_building' || (phase === 'action' && buildMode === 'road')
       ? validPlacements.road
+      : phase === 'action' && buildMode === 'ship'
+      ? validPlacements.ship || []
       : []
   );
 
   const canMoveRobber = isMyTurn && phase === 'robber';
+  const isSeafarers = board.mode === 'seafarers';
+  const vb = isSeafarers ? '-455 -420 910 840' : '-345 -320 690 640';
+  const [vbX, vbY, vbW, vbH] = vb.split(' ');
 
   function handleVertexClick(vId) {
     if (!validVerticesSet.has(vId)) return;
@@ -182,12 +209,13 @@ export default function HexBoard({
   function handleEdgeClick(eId) {
     if (!validEdgesSet.has(eId)) return;
     if (phase === 'setup_road') onPlaceSetupRoad(eId);
+    else if (buildMode === 'ship') onBuildShip(eId);
     else onBuildRoad(eId);
   }
 
   return (
-    <div className="board-wrapper">
-      <svg viewBox="-345 -320 690 640" className="hex-board-svg">
+    <div className={`board-wrapper ${isSeafarers ? 'seafarers-board' : ''}`}>
+      <svg viewBox={vb} className="hex-board-svg">
         <defs>
           {/* Ocean */}
           <radialGradient id="oceanGrad" cx="50%" cy="48%" r="72%">
@@ -221,6 +249,15 @@ export default function HexBoard({
             <stop offset="0%" stopColor="#fde68a" />
             <stop offset="100%" stopColor="#d97706" />
           </radialGradient>
+          <radialGradient id="grad-sea" cx="50%" cy="50%" r="75%">
+            <stop offset="0%" stopColor="#0369a1" />
+            <stop offset="100%" stopColor="#0c4a6e" />
+          </radialGradient>
+          <radialGradient id="grad-gold" cx="45%" cy="35%" r="75%">
+            <stop offset="0%" stopColor="#fef08a" />
+            <stop offset="60%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#92400e" />
+          </radialGradient>
 
           <filter id="dropShadow" x="-25%" y="-25%" width="150%" height="150%">
             <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" floodColor="#000000" floodOpacity="0.45" />
@@ -240,9 +277,9 @@ export default function HexBoard({
         </defs>
 
         {/* Ocean Backdrop & Subtle Sea Rings */}
-        <rect x="-345" y="-320" width="690" height="640" rx="22" fill="url(#oceanGrad)" />
-        <circle cx="0" cy="0" r="290" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="2" strokeDasharray="10 10" />
-        <circle cx="0" cy="0" r="250" fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="1.5" />
+        <rect x={vbX} y={vbY} width={vbW} height={vbH} rx="22" fill="url(#oceanGrad)" />
+        <circle cx="0" cy="0" r={isSeafarers ? 385 : 290} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="2" strokeDasharray="10 10" />
+        <circle cx="0" cy="0" r={isSeafarers ? 340 : 250} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="1.5" />
         {/* Subtle ocean wave accents */}
         {[
           [-275, -240], [260, -245], [-290, 20], [285, -35], [-260, 240], [265, 235],
@@ -358,9 +395,11 @@ export default function HexBoard({
           const pts = hex.vertices
             .map((vId) => `${board.vertices[vId].x},${board.vertices[vId].y}`)
             .join(' ');
+          const isSea = hex.terrain === 'sea';
           const isRobber = board.robberHexId === hex.id;
+          const isPirate = board.pirateHexId === hex.id;
           const isHotNumber = hex.number === 6 || hex.number === 8;
-          const canTargetRobber = canMoveRobber && !isRobber;
+          const canTargetRobber = canMoveRobber && ((isSea && isSeafarers && !isPirate) || (!isSea && !isRobber));
           const diceSum = state.dice ? state.dice[0] + state.dice[1] : null;
           const isProducing = Boolean(diceSum && diceSum !== 7 && hex.number === diceSum && !isRobber);
 
@@ -390,7 +429,7 @@ export default function HexBoard({
                     className="producing-overlay"
                   />
                 )}
-                {isRobber && (
+                {(isRobber || isPirate) && (
                   <rect x={hex.x - 70} y={hex.y - 70} width="140" height="140" fill="rgba(15, 23, 42, 0.38)" />
                 )}
               </g>
@@ -399,17 +438,19 @@ export default function HexBoard({
               <polygon
                 points={pts}
                 fill="none"
-                stroke={isProducing ? '#fde047' : '#fef3c7'}
-                strokeWidth={isProducing ? '4.8' : '2.8'}
+                stroke={isProducing ? '#fde047' : isSea ? 'rgba(125, 211, 252, 0.35)' : hex.terrain === 'gold' ? '#fde047' : '#fef3c7'}
+                strokeWidth={isProducing ? '4.8' : isSea ? '1.5' : '2.8'}
                 strokeLinejoin="round"
               />
-              <polygon
-                points={pts}
-                fill="none"
-                stroke="rgba(69, 26, 3, 0.45)"
-                strokeWidth="1"
-                strokeLinejoin="round"
-              />
+              {!isSea && (
+                <polygon
+                  points={pts}
+                  fill="none"
+                  stroke="rgba(69, 26, 3, 0.45)"
+                  strokeWidth="1"
+                  strokeLinejoin="round"
+                />
+              )}
 
               {/* Number Token */}
               {hex.number && !isRobber && (
@@ -450,11 +491,19 @@ export default function HexBoard({
                   <path d="M -8 10 C -8 2, 8 2, 8 10 Z" fill="#cbd5e1" />
                 </g>
               )}
+
+              {/* Pirate Ship Pawn */}
+              {isPirate && (
+                <g filter="url(#dropShadow)" transform={`translate(${hex.x}, ${hex.y + 6})`}>
+                  <circle r="18" fill="#0f172a" stroke="#ef4444" strokeWidth="2.2" />
+                  <text x="0" y="6" textAnchor="middle" fontSize="18">🏴‍☠️</text>
+                </g>
+              )}
             </g>
           );
         })}
 
-        {/* Edges (Roads & Valid Road Targets) */}
+        {/* Edges (Roads, Ships & Valid Targets) */}
         {Object.values(board.edges).map((edge) => {
           const v1 = board.vertices[edge.vertices[0]];
           const v2 = board.vertices[edge.vertices[1]];
@@ -463,6 +512,15 @@ export default function HexBoard({
 
           if (owner) {
             const color = playerColorMap[owner.playerId];
+            if (owner.type === 'ship') {
+              return (
+                <g key={edge.id} filter="url(#dropShadow)">
+                  <line x1={v1.x} y1={v1.y} x2={v2.x} y2={v2.y} stroke="#0f172a" strokeWidth="7" strokeDasharray="4 4" strokeLinecap="round" />
+                  <circle cx={edge.x} cy={edge.y} r="9" fill={color} stroke="#0f172a" strokeWidth="2" />
+                  <text x={edge.x} y={edge.y + 4} textAnchor="middle" fontSize="10">⛵</text>
+                </g>
+              );
+            }
             return (
               <g key={edge.id}>
                 <line x1={v1.x} y1={v1.y} x2={v2.x} y2={v2.y} stroke="#0f172a" strokeWidth="9.5" strokeLinecap="round" />
@@ -472,6 +530,7 @@ export default function HexBoard({
           }
 
           if (isValid) {
+            const isShipTarget = buildMode === 'ship';
             return (
               <g key={edge.id} onClick={() => handleEdgeClick(edge.id)} style={{ cursor: 'pointer' }}>
                 <line x1={v1.x} y1={v1.y} x2={v2.x} y2={v2.y} stroke="transparent" strokeWidth="16" strokeLinecap="round" />
@@ -480,7 +539,7 @@ export default function HexBoard({
                   y1={v1.y}
                   x2={v2.x}
                   y2={v2.y}
-                  stroke="#fde047"
+                  stroke={isShipTarget ? '#38bdf8' : '#fde047'}
                   strokeWidth="6"
                   strokeDasharray="5 4"
                   strokeLinecap="round"
