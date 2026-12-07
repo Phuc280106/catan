@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { PIP_DOTS, RESOURCE_META } from '../constants.js';
 
 function TerrainArt({ terrain, x, y }) {
@@ -202,8 +202,9 @@ export default function HexBoard({
 
   const canMoveRobber = isMyTurn && phase === 'robber';
   const isSeafarers = board.mode === 'seafarers';
-  const vb = isSeafarers ? '-450 -415 900 830' : '-340 -315 680 630';
+  const vb = isSeafarers ? '-422 -395 844 790' : '-322 -300 644 600';
   const [vbX, vbY, vbW, vbH] = vb.split(' ');
+  const [zoom, setZoom] = useState(1);
 
   function handleVertexClick(vId) {
     if (!validVerticesSet.has(vId)) return;
@@ -223,7 +224,25 @@ export default function HexBoard({
 
   return (
     <div className={`board-wrapper ${isSeafarers ? 'seafarers-board' : ''}`}>
-      <svg viewBox={vb} className="hex-board-svg">
+      <div className="board-zoom-controls">
+        <button type="button" className="btn-hud" onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.2).toFixed(1))))} title="Phóng to bàn cờ">
+          🔍+
+        </button>
+        {zoom > 1 && (
+          <button type="button" className="btn-hud" onClick={() => setZoom(1)} title="Về kích thước mặc định">
+            1x
+          </button>
+        )}
+        <button type="button" className="btn-hud" onClick={() => setZoom((z) => Math.max(1, Number((z - 0.2).toFixed(1))))} title="Thu nhỏ bàn cờ">
+          🔍-
+        </button>
+      </div>
+      <div className="board-scroll-inner">
+        <svg
+          viewBox={vb}
+          className="hex-board-svg"
+          style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}
+        >
         <defs>
           {/* Ocean */}
           <radialGradient id="oceanGrad" cx="50%" cy="48%" r="72%">
@@ -464,15 +483,15 @@ export default function HexBoard({
               {hex.number && !isRobber && (
                 <g filter="url(#dropShadow)">
                   {isProducing && (
-                    <circle cx={hex.x} cy={hex.y + 12} r="21" fill="none" stroke="#fde047" strokeWidth="3" className="pulse-target" />
+                    <circle cx={hex.x} cy={hex.y + 12} r="23.5" fill="none" stroke="#fde047" strokeWidth="3.2" className="pulse-target" />
                   )}
-                  <circle cx={hex.x} cy={hex.y + 12} r="16.5" fill={isProducing ? '#fef08a' : '#fefce8'} stroke={isProducing ? '#d97706' : '#92400e'} strokeWidth="1.8" />
-                  <circle cx={hex.x} cy={hex.y + 12} r="13.8" fill="none" stroke="rgba(146, 64, 14, 0.25)" strokeWidth="1" />
+                  <circle cx={hex.x} cy={hex.y + 12} r="19" fill={isProducing ? '#fef08a' : '#fefce8'} stroke={isProducing ? '#d97706' : '#92400e'} strokeWidth="2" />
+                  <circle cx={hex.x} cy={hex.y + 12} r="16" fill="none" stroke="rgba(146, 64, 14, 0.25)" strokeWidth="1" />
                   <text
                     x={hex.x}
-                    y={hex.y + 15.5}
+                    y={hex.y + 16}
                     textAnchor="middle"
-                    fontSize="14.5"
+                    fontSize="17"
                     fontWeight="800"
                     fill={isHotNumber ? '#dc2626' : '#1e293b'}
                   >
@@ -480,9 +499,9 @@ export default function HexBoard({
                   </text>
                   <text
                     x={hex.x}
-                    y={hex.y + 23.5}
+                    y={hex.y + 25}
                     textAnchor="middle"
-                    fontSize="7.5"
+                    fontSize="8.5"
                     letterSpacing="0.5"
                     fill={isHotNumber ? '#dc2626' : '#475569'}
                   >
@@ -635,6 +654,7 @@ export default function HexBoard({
           return null;
         })}
       </svg>
+      </div>
     </div>
   );
 }
