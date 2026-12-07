@@ -134,10 +134,10 @@ function broadcastRoom(room) {
 
   for (const p of room.players) {
     if (!p.isBot && p.socketId) {
-      io.to(p.socketId).emit(
-        'game_state',
-        sanitizeStateForPlayer(room.state, p.id, room.turnDeadline, room.afkCounts)
-      );
+      io.to(p.socketId).emit('game_state', {
+        ...sanitizeStateForPlayer(room.state, p.id, room.turnDeadline, room.afkCounts),
+        hostId: room.hostId,
+      });
     }
   }
 }
@@ -381,6 +381,25 @@ io.on('connection', (socket) => {
     scheduleTurnTimer(room);
     broadcastRoom(room);
     scheduleBotStep(room);
+  });
+
+  socket.on('return_to_lobby', () => {
+    const { roomCode, playerId } = socket.data || {};
+    const room = rooms.get(roomCode);
+    if (!room || room.hostId !== playerId) return;
+    if (room.botTimer) {
+      clearTimeout(room.botTimer);
+      room.botTimer = null;
+    }
+    if (room.turnTimer) {
+      clearTimeout(room.turnTimer);
+      room.turnTimer = null;
+    }
+    room.turnDeadline = null;
+    room.state = null;
+    room.afkCounts = {};
+    room.players.forEach((p) => { p.kicked = false; });
+    broadcastRoom(room);
   });
 
   // Game actions

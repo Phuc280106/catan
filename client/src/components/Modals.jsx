@@ -292,7 +292,7 @@ export function TradeModal({ myPlayer, onBankTrade, onProposeTrade, onClose }) {
   );
 }
 
-export function GameOverModal({ state, isHost, onRestart }) {
+export function GameOverModal({ state, isHost, onRestart, onReturnLobby, onLeave }) {
   const winner = state.players.find((p) => p.id === state.winnerId);
   const sorted = [...state.players].sort((a, b) => (b.totalVP ?? b.publicVP) - (a.totalVP ?? a.publicVP));
 
@@ -316,10 +316,20 @@ export function GameOverModal({ state, isHost, onRestart }) {
           ))}
         </div>
         {isHost ? (
-          <button className="btn-primary full-width" onClick={onRestart}>Chơi ván mới</button>
+          <div className="modal-actions" style={{ justifyContent: 'stretch', marginTop: 12 }}>
+            <button className="btn-primary" style={{ flex: 1 }} onClick={onRestart}>
+              🔄 Chơi ván mới
+            </button>
+            <button className="btn-secondary" style={{ flex: 1 }} onClick={onReturnLobby}>
+              🏠 Về phòng chờ
+            </button>
+          </div>
         ) : (
           <p className="hint center">Đang chờ chủ phòng bắt đầu ván mới...</p>
         )}
+        <button className="btn-ghost full-width" onClick={onLeave}>
+          🚪 Thoát phòng
+        </button>
       </div>
     </div>
   );

@@ -495,7 +495,7 @@ export default function App() {
   const myPlayer = gameState.players.find((p) => p.id === playerId);
   const currentPlayer = gameState.players.find((p) => p.id === gameState.currentPlayerId);
   const isMyTurn = gameState.currentPlayerId === playerId;
-  const isHost = room?.hostId === playerId;
+  const isHost = (gameState.hostId || room?.hostId) === playerId;
   const myDiscardNeeded = gameState.pendingDiscards?.[playerId] || 0;
   const myGoldPickNeeded = gameState.pendingGoldPicks?.[playerId] || 0;
 
@@ -1107,6 +1107,11 @@ export default function App() {
           state={gameState}
           isHost={isHost}
           onRestart={() => socket.emit('restart_game')}
+          onReturnLobby={() => socket.emit('return_to_lobby')}
+          onLeave={() => {
+            stopVoice();
+            handleLeaveRoom();
+          }}
         />
       )}
     </div>
