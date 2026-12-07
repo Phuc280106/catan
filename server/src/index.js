@@ -15,7 +15,6 @@ import {
   buildShip,
   buyDevCard,
   cancelTrade,
-  claimGoldResource,
   createGameState,
   discardCards,
   endTurn,
@@ -406,11 +405,6 @@ io.on('connection', (socket) => {
   socket.on('pick_gold_roll', ({ resources }) => {
     const { roomCode, playerId } = socket.data || {};
     handleAction(socket, roomCode, playerId, (s) => pickGoldRoll(s, playerId, resources));
-  });
-
-  socket.on('claim_gold_resource', ({ resource }) => {
-    const { roomCode, playerId } = socket.data || {};
-    handleAction(socket, roomCode, playerId, (s) => claimGoldResource(s, playerId, resource));
   });
 
   socket.on('move_robber', ({ hexId, stealFromPlayerId }) => {

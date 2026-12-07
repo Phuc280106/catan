@@ -124,7 +124,6 @@ export function createGameState(roomPlayers, mode = 'standard') {
     turnNumber: 1,
     dice: null,
     playedDevCardThisTurn: false,
-    usedGoldPickThisTurn: false,
     freeRoadsRemaining: 0,
     pendingDiscards: {},
     pendingGoldPicks: {},
@@ -570,20 +569,6 @@ export function pickGoldRoll(state, playerId, chosenResources) {
   return { ok: true };
 }
 
-export function claimGoldResource(state, playerId, resource) {
-  if (state.phase !== 'action') return { error: 'Chỉ dùng được trong lượt hành động.' };
-  const current = getCurrentPlayer(state);
-  if (current.id !== playerId) return { error: 'Chưa tới lượt bạn.' };
-  if (!current.goldBonusVP) return { error: 'Bạn chưa có Nhà trên Đảo Vàng.' };
-  if (state.usedGoldPickThisTurn) return { error: 'Mỗi lượt chỉ được nhận 1 tài nguyên tự chọn từ Đảo Vàng.' };
-  if (!RESOURCES.includes(resource)) return { error: 'Tài nguyên không hợp lệ.' };
-
-  current.resources[resource] += 1;
-  state.usedGoldPickThisTurn = true;
-  addLog(state, `🪙 ${current.name} khai thác Đảo Vàng, chọn nhận 1 ${resource}.`, 'resource');
-  return { ok: true };
-}
-
 export function discardCards(state, playerId, cards) {
   if (state.phase !== 'discard') return { error: 'Không phải lúc bỏ bài.' };
   const needed = state.pendingDiscards[playerId];
@@ -751,7 +736,7 @@ export function buildSettlement(state, playerId, vertexId) {
 
   if (state.mode === 'seafarers' && isGoldVertex(state, vertexId) && current.goldBonusVP === 0) {
     current.goldBonusVP = 1;
-    addLog(state, `🪙 ${current.name} đặt chân lên Đảo Vàng (+1 ĐCT thưởng & quyền chọn 1 tài nguyên mỗi lượt)!`, 'award');
+    addLog(state, `🪙 ${current.name} đặt chân lên Đảo Vàng (+1 ĐCT thưởng)!`, 'award');
   } else {
     addLog(state, `🏠 ${current.name} xây 1 Nhà mới!`, 'build');
   }
@@ -970,7 +955,6 @@ export function endTurn(state, playerId) {
 
   state.activeTrade = null;
   state.playedDevCardThisTurn = false;
-  state.usedGoldPickThisTurn = false;
   state.dice = null;
   advanceTurnToNextActive(state);
   state.turnNumber += 1;
@@ -1033,7 +1017,6 @@ export function kickPlayerForAfk(state, playerId) {
     } else {
       state.activeTrade = null;
       state.playedDevCardThisTurn = false;
-      state.usedGoldPickThisTurn = false;
       state.freeRoadsRemaining = 0;
       state.dice = null;
       advanceTurnToNextActive(state);
@@ -1120,7 +1103,6 @@ export function sanitizeStateForPlayer(state, viewerId, turnDeadline = null, afk
     turnNumber: state.turnNumber,
     dice: state.dice,
     playedDevCardThisTurn: state.playedDevCardThisTurn,
-    usedGoldPickThisTurn: state.usedGoldPickThisTurn,
     freeRoadsRemaining: state.freeRoadsRemaining,
     pendingDiscards: state.pendingDiscards,
     pendingGoldPicks: state.pendingGoldPicks,

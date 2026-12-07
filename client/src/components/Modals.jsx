@@ -409,7 +409,7 @@ export function RulesModal({ mode = 'standard', onClose }) {
             <div className="rules-block">
               <h4>🌊 Quy tắc riêng Biển Khơi (37 ô)</h4>
               <ul>
-                <li><strong>Đảo Vàng:</strong> Không được đặt Nhà khởi đầu lên Đảo Vàng — phải đóng Thuyền từ đất liền ra mới xây được. Mỗi người tối đa <strong>1 Nhà</strong> trên Đảo Vàng và <strong>mỗi lượt tự chọn 1 tài nguyên</strong> (cộng thêm khi Mỏ Vàng trúng số xúc xắc).</li>
+                <li><strong>Đảo Vàng:</strong> Không được đặt Nhà khởi đầu lên Đảo Vàng — phải đóng Thuyền từ đất liền ra mới xây được. Mỗi người tối đa <strong>1 Nhà</strong> trên Đảo Vàng (+1 ĐCT thưởng), và mỗi khi Mỏ Vàng trúng số xúc xắc được <strong>tự chọn tài nguyên tuỳ thích</strong> (Nhà +1, Thành phố +2).</li>
                 <li><strong>Tàu Cướp Biển:</strong> Ra số 7 hoặc dùng Hiệp Sĩ có thể dời Tàu Cướp Biển sang ô biển để chặn Cảng, chặn đóng thuyền mới và cướp 1 lá của người có Thuyền tại ô biển đó.</li>
               </ul>
             </div>

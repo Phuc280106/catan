@@ -36,7 +36,6 @@ export default function App() {
   const [buildMode, setBuildMode] = useState(null); // null | 'road' | 'ship' | 'settlement' | 'city'
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
-  const [showGoldClaimModal, setShowGoldClaimModal] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(null);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
   const [showDevDrawer, setShowDevDrawer] = useState(false);
@@ -853,22 +852,6 @@ export default function App() {
               </button>
             )}
 
-            {gameState.mode === 'seafarers' && myPlayer.goldBonusVP > 0 && (
-              <button
-                className="dock-btn gold-claim"
-                disabled={!isMyTurn || gameState.phase !== 'action' || gameState.usedGoldPickThisTurn}
-                onClick={() => {
-                  sound.playClick();
-                  setShowGoldClaimModal(true);
-                }}
-                title="Quyền lợi Đảo Vàng: chọn miễn phí 1 tài nguyên mỗi lượt"
-              >
-                <span className="dock-btn-icon">🪙</span>
-                <span className="dock-btn-label">Đảo Vàng</span>
-                <small>{gameState.usedGoldPickThisTurn ? 'Đã nhận' : '+1 tự chọn'}</small>
-              </button>
-            )}
-
             <button
               className={`dock-btn ${buildMode === 'settlement' ? 'selected' : ''}`}
               disabled={!isMyTurn || gameState.phase !== 'action' || !canAfford(myPlayer.resources, BUILD_COSTS.settlement) || gameState.validPlacements.settlement.length === 0}
@@ -1026,19 +1009,6 @@ export default function App() {
           title="🪙 Mỏ Vàng Trúng Số!"
           subtitle={`Bạn được chọn ${myGoldPickNeeded} tài nguyên tuỳ thích từ Mỏ Vàng:`}
           onSubmit={(resources) => socket.emit('pick_gold_roll', { resources })}
-        />
-      )}
-
-      {showGoldClaimModal && (
-        <GoldPickModal
-          count={1}
-          title="🪙 Khai Thác Đảo Vàng"
-          subtitle="Chọn miễn phí 1 tài nguyên tuỳ thích cho lượt này:"
-          onSubmit={([resource]) => {
-            socket.emit('claim_gold_resource', { resource });
-            setShowGoldClaimModal(false);
-          }}
-          onCancel={() => setShowGoldClaimModal(false)}
         />
       )}
 

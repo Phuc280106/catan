@@ -6,7 +6,6 @@ import {
   buildSettlement,
   buildShip,
   buyDevCard,
-  claimGoldResource,
   discardCards,
   endTurn,
   getBankTradeRate,
@@ -175,14 +174,8 @@ export function stepBots(state) {
     }
   }
 
-  // 8. Action phase: Gold Claim > City > Settlement > Ship > Dev Card > Road > Bank Trade > End Turn
+  // 8. Action phase: City > Settlement > Ship > Dev Card > Road > Bank Trade > End Turn
   if (state.phase === 'action') {
-    if (current.goldBonusVP > 0 && !state.usedGoldPickThisTurn) {
-      const scarcest = [...RESOURCES].sort((a, b) => current.resources[a] - current.resources[b])[0];
-      claimGoldResource(state, current.id, scarcest);
-      return true;
-    }
-
     const citySpots = getValidCityVertices(state, current.id);
     if (citySpots.length > 0 && canAfford(current, BUILD_COSTS.city)) {
       citySpots.sort((a, b) => scoreVertex(state, b) - scoreVertex(state, a));
