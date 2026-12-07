@@ -322,7 +322,7 @@ export default function App() {
           </div>
         </header>
 
-        {showRulesModal && <RulesModal onClose={() => setShowRulesModal(false)} />}
+        {showRulesModal && <RulesModal mode={room?.mode || roomMode} onClose={() => setShowRulesModal(false)} />}
 
         {errorMsg && <div className="toast-error">{errorMsg}</div>}
 
@@ -1074,7 +1074,7 @@ export default function App() {
         />
       )}
 
-      {showRulesModal && <RulesModal onClose={() => setShowRulesModal(false)} />}
+      {showRulesModal && <RulesModal mode={gameState.mode || 'standard'} onClose={() => setShowRulesModal(false)} />}
 
       {gameState.phase === 'game_over' && (
         <GameOverModal

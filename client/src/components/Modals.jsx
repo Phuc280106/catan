@@ -366,21 +366,26 @@ export function GoldPickModal({ count, title, subtitle, onSubmit, onCancel }) {
   );
 }
 
-export function RulesModal({ onClose }) {
+export function RulesModal({ mode = 'standard', onClose }) {
+  const isSeafarers = mode === 'seafarers';
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>📖 Luật Chơi Catan</h3>
+          <h3>{isSeafarers ? '🌊 Luật Chơi: Biển Khơi (5–8 người)' : '🏝️ Luật Chơi: Bàn Chuẩn (2–4 người)'}</h3>
           <button className="btn-ghost" onClick={onClose}>✕</button>
         </div>
 
         <div className="rules-content">
           <div className="rules-block">
-            <h4>🎯 Mục tiêu &amp; Điểm Chiến Thắng (10 ĐCT)</h4>
+            <h4>🎯 Mục tiêu &amp; Điểm Chiến Thắng ({isSeafarers ? '12 ĐCT' : '10 ĐCT'})</h4>
             <ul>
               <li>🏠 <strong>Nhà:</strong> 1 ĐCT <em>(tối đa 5 Nhà)</em></li>
               <li>🏰 <strong>Thành phố:</strong> 2 ĐCT <em>(nâng từ Nhà, tối đa 4 Thành phố)</em></li>
+              {isSeafarers && (
+                <li>🪙 <strong>Đảo Vàng:</strong> +1 ĐCT thưởng khi đặt chân lên Đảo Vàng <em>(tối đa 1 Nhà)</em></li>
+              )}
               <li>🏆 <strong>Con Đường Dài Nhất:</strong> +2 ĐCT <em>(từ 5 đoạn liên tiếp trở lên)</em></li>
               <li>🛡️ <strong>Đội Quân Lớn Nhất:</strong> +2 ĐCT <em>(dùng từ 3 thẻ Hiệp Sĩ trở lên)</em></li>
               <li>🃏 <strong>Thẻ Điểm Chiến Thắng:</strong> +1 ĐCT/lá <em>(tự cộng ngầm)</em></li>
@@ -391,29 +396,32 @@ export function RulesModal({ onClose }) {
             <h4>🛠️ Chi phí xây dựng</h4>
             <ul>
               <li>🛣️ <strong>Đường:</strong> 🌲1 Gỗ + 🧱1 Gạch</li>
-              <li>⛵ <strong>Thuyền (bàn 5-8):</strong> 🌲1 Gỗ + 🐑1 Cừu</li>
+              {isSeafarers && (
+                <li>⛵ <strong>Thuyền:</strong> 🌲1 Gỗ + 🐑1 Cừu <em>(cần có ít nhất 1 Nhà sát biển)</em></li>
+              )}
               <li>🏠 <strong>Nhà:</strong> 🌲1 Gỗ + 🧱1 Gạch + 🐑1 Cừu + 🌾1 Lúa</li>
               <li>🏰 <strong>Thành phố:</strong> 🌾2 Lúa + ⛰️3 Đá</li>
               <li>🃏 <strong>Thẻ Phát Triển:</strong> 🐑1 Cừu + 🌾1 Lúa + ⛰️1 Đá</li>
             </ul>
           </div>
 
-          <div className="rules-block">
-            <h4>🌊 Chế độ Biển Khơi (5–8 người, 37 ô, 12 ĐCT)</h4>
-            <ul>
-              <li><strong>Đóng Thuyền:</strong> Phải có ít nhất <strong>1 Nhà sát biển</strong> mới được đóng Thuyền ra khơi.</li>
-              <li><strong>Đảo Vàng:</strong> Không được đặt Nhà khởi đầu lên Đảo Vàng — phải đóng Thuyền ra mới xây được. Mỗi người tối đa <strong>1 Nhà</strong> trên Đảo Vàng, được cộng <strong>+1 ĐCT thưởng</strong> và <strong>mỗi lượt tự chọn 1 tài nguyên</strong> (cộng thêm khi Mỏ Vàng trúng số).</li>
-              <li><strong>Tàu Cướp Biển:</strong> Ra số 7 hoặc Hiệp Sĩ có thể dời Tàu Cướp Biển sang ô biển để chặn Cảng, chặn đóng thuyền và cướp bài người có Thuyền ở ô đó.</li>
-              <li><strong>Giới hạn bài &amp; AFK:</strong> Cầm tối đa <strong>10 lá</strong> khi ra số 7. Mỗi lượt có <strong>60 giây</strong>; AFK 3 lượt liên tiếp sẽ bị kick &amp; thu hồi công trình.</li>
-            </ul>
-          </div>
+          {isSeafarers && (
+            <div className="rules-block">
+              <h4>🌊 Quy tắc riêng Biển Khơi (37 ô)</h4>
+              <ul>
+                <li><strong>Đảo Vàng:</strong> Không được đặt Nhà khởi đầu lên Đảo Vàng — phải đóng Thuyền từ đất liền ra mới xây được. Mỗi người tối đa <strong>1 Nhà</strong> trên Đảo Vàng và <strong>mỗi lượt tự chọn 1 tài nguyên</strong> (cộng thêm khi Mỏ Vàng trúng số xúc xắc).</li>
+                <li><strong>Tàu Cướp Biển:</strong> Ra số 7 hoặc dùng Hiệp Sĩ có thể dời Tàu Cướp Biển sang ô biển để chặn Cảng, chặn đóng thuyền mới và cướp 1 lá của người có Thuyền tại ô biển đó.</li>
+              </ul>
+            </div>
+          )}
 
           <div className="rules-block">
-            <h4>🔄 Cách chơi</h4>
+            <h4>🔄 Cách chơi &amp; Thời gian lượt</h4>
             <ol>
               <li><strong>Khởi đầu (2 lượt):</strong> Lượt 1 đi xuôi, lượt 2 đi ngược. Đặt 1 Nhà + 1 Đường nối liền. Nhà phải cách Nhà khác ít nhất 2 cạnh. Đặt Nhà thứ 2 xong được nhận tài nguyên quanh nhà đó.</li>
-              <li><strong>Tung xúc xắc:</strong> Ra số khác 7 → các ô trùng số phát tài nguyên (Nhà +1, Thành phố +2). Ra <strong>số 7</strong> → ai cầm trên 7 lá phải bỏ một nửa; người tung dời <strong>Tên Cướp</strong> để chặn ô và bốc trộm 1 lá của đối thủ.</li>
+              <li><strong>Tung xúc xắc:</strong> Ra số khác 7 → các ô trùng số phát tài nguyên (Nhà +1, Thành phố +2). Ra <strong>số 7</strong> → ai cầm trên <strong>{isSeafarers ? '10' : '7'} lá</strong> phải bỏ một nửa; người tung dời Tên Cướp{isSeafarers ? ' / Tàu Cướp Biển' : ''} để chặn ô và bốc trộm 1 lá của đối thủ.</li>
               <li><strong>Hành động:</strong> Giao dịch với bàn hoặc Ngân hàng/Cảng (4:1, 3:1, 2:1), xây công trình, hoặc dùng tối đa <strong>1 Thẻ Phát Triển/lượt</strong> (thẻ mới mua chờ lượt sau mới dùng được).</li>
+              <li><strong>Thời gian &amp; AFK:</strong> Mỗi lượt có <strong>60 giây</strong>; nếu AFK <strong>3 lượt liên tiếp</strong> sẽ bị kick khỏi phòng và thu hồi toàn bộ công trình.</li>
             </ol>
           </div>
         </div>
