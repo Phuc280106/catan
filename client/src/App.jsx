@@ -39,6 +39,7 @@ export default function App() {
   const [devModalMode, setDevModalMode] = useState(null); // null | 'yearOfPlenty' | 'monopoly'
   const [robberHexChoice, setRobberHexChoice] = useState(null); // { hexId, targets }
   const [muted, setMuted] = useState(sound.muted);
+  const [showPopups, setShowPopups] = useState(() => localStorage.getItem('catan_popups') !== 'false');
   const [resourceToast, setResourceToast] = useState(null); // { id, gains: [{ r, amount }] }
   const [stealToast, setStealToast] = useState(null); // { id, role: 'thief' | 'victim', otherName, resource }
   const [diceRollAnim, setDiceRollAnim] = useState(null); // { id, d1, d2, rollerName }
@@ -51,6 +52,11 @@ export default function App() {
   useEffect(() => {
     playerIdRef.current = playerId;
   }, [playerId]);
+
+  const showPopupsRef = useRef(showPopups);
+  useEffect(() => {
+    showPopupsRef.current = showPopups;
+  }, [showPopups]);
 
   const {
     micActive,
@@ -110,14 +116,16 @@ export default function App() {
         if (isNewSteal && steal.resource && (steal.thiefId === myId || steal.victimId === myId)) {
           const role = steal.thiefId === myId ? 'thief' : 'victim';
           if (role === 'thief') handledAsSteal = true;
-          setStealToast({
-            id: steal.id,
-            role,
-            otherName: role === 'thief' ? steal.victimName : steal.thiefName,
-            resource: steal.resource,
-          });
-          if (stealTimerRef.current) clearTimeout(stealTimerRef.current);
-          stealTimerRef.current = setTimeout(() => setStealToast(null), 3600);
+          if (showPopupsRef.current) {
+            setStealToast({
+              id: steal.id,
+              role,
+              otherName: role === 'thief' ? steal.victimName : steal.thiefName,
+              resource: steal.resource,
+            });
+            if (stealTimerRef.current) clearTimeout(stealTimerRef.current);
+            stealTimerRef.current = setTimeout(() => setStealToast(null), 2800);
+          }
           sound.playRobber();
         }
 
@@ -134,9 +142,11 @@ export default function App() {
           }
           if (gains.length > 0) {
             gainedAny = true;
-            setResourceToast({ id: Date.now(), gains });
-            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-            toastTimerRef.current = setTimeout(() => setResourceToast(null), 3200);
+            if (showPopupsRef.current) {
+              setResourceToast({ id: Date.now(), gains });
+              if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+              toastTimerRef.current = setTimeout(() => setResourceToast(null), 2400);
+            }
           }
         }
 
@@ -160,15 +170,17 @@ export default function App() {
           sound.playVictory();
         } else if (diceChanged) {
           sound.playDiceRoll();
-          const roller = state.players.find((p) => p.id === state.currentPlayerId);
-          setDiceRollAnim({
-            id: Date.now(),
-            d1: state.dice[0],
-            d2: state.dice[1],
-            rollerName: roller?.name || 'Người chơi',
-          });
-          if (diceTimerRef.current) clearTimeout(diceTimerRef.current);
-          diceTimerRef.current = setTimeout(() => setDiceRollAnim(null), 1850);
+          if (showPopupsRef.current) {
+            const roller = state.players.find((p) => p.id === state.currentPlayerId);
+            setDiceRollAnim({
+              id: Date.now(),
+              d1: state.dice[0],
+              d2: state.dice[1],
+              rollerName: roller?.name || 'Người chơi',
+            });
+            if (diceTimerRef.current) clearTimeout(diceTimerRef.current);
+            diceTimerRef.current = setTimeout(() => setDiceRollAnim(null), 1350);
+          }
           if (gainedAny) setTimeout(() => sound.playGainResource(), 340);
         } else if (gainedAny) {
           sound.playGainResource();
@@ -241,6 +253,18 @@ export default function App() {
     const nextMuted = sound.toggleMute();
     setMuted(nextMuted);
     if (!nextMuted) sound.playClick();
+  }
+
+  function handleTogglePopups() {
+    sound.playClick();
+    const next = !showPopups;
+    setShowPopups(next);
+    localStorage.setItem('catan_popups', String(next));
+    if (!next) {
+      setDiceRollAnim(null);
+      setResourceToast(null);
+      setStealToast(null);
+    }
   }
 
   function handleLeaveRoom() {
@@ -539,6 +563,14 @@ export default function App() {
 
             <button className="btn-hud" onClick={handleToggleMute} title={muted ? 'Bật hiệu ứng âm thanh' : 'Tắt hiệu ứng âm thanh'}>
               {muted ? '🔕' : '🎵'}
+            </button>
+
+            <button
+              className={`btn-hud ${showPopups ? 'active' : ''}`}
+              onClick={handleTogglePopups}
+              title={showPopups ? 'Đang bật thông báo nổi (Bấm để tắt)' : 'Đang tắt thông báo nổi (Bấm để bật)'}
+            >
+              {showPopups ? '✨ Popup' : '🚫 Popup'}
             </button>
 
             <button className="btn-hud danger" onClick={() => { stopVoice(); handleLeaveRoom(); }} title="Thoát phòng">
