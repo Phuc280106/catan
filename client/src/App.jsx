@@ -677,43 +677,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Compact Players Strip */}
-        <div className="players-strip">
-          {gameState.players.map((p) => {
-            const isTurn = p.id === gameState.currentPlayerId;
-            const isSelf = p.id === playerId;
-            const inVoice = isSelf ? micActive : Boolean(voicePeers[p.id]);
-            const isPeerMuted = isSelf ? micMuted : voicePeers[p.id]?.muted;
-            return (
-              <div key={p.id} className={`player-pill-card ${isTurn ? 'active-turn' : ''} ${p.kicked ? 'kicked' : ''}`}>
-                <div className="player-pill-head">
-                  <span className="dot" style={{ background: p.color.hex }} />
-                  <strong className="player-pill-name">{p.name}{isSelf ? ' (Bạn)' : ''}</strong>
-                  {p.isBot && <span className="badge bot">Bot</span>}
-                  {p.kicked && <span className="badge afk">AFK</span>}
-                  {inVoice && (
-                    <span className={`voice-badge ${isPeerMuted ? 'muted' : 'live'}`} title={isPeerMuted ? 'Mic tắt' : 'Đang bật mic'}>
-                      {isPeerMuted ? '🔇' : '🎙️'}
-                    </span>
-                  )}
-                  <span className="vp-badge">
-                    {isSelf && p.totalVP !== p.publicVP ? `${p.publicVP}(+${p.totalVP - p.publicVP})` : p.publicVP}/{gameState.winVP || 10}⭐
-                  </span>
-                </div>
-                <div className="player-pill-stats">
-                  <span title="Bài tài nguyên">🃏{p.resourceCount}</span>
-                  <span title="Thẻ phát triển">📜{p.devCardCount}</span>
-                  <span title="Đường/Hải trình dài nhất">🛣️{p.longestRoadLength}</span>
-                  <span title="Hiệp sĩ đã dùng">⚔️{p.knightsPlayed}</span>
-                  {p.goldBonusVP > 0 && <span className="award-badge" title="Đảo Vàng (+1 ĐCT)">🪙Vàng</span>}
-                  {gameState.longestRoadOwnerId === p.id && <span className="award-badge">🏆Đường</span>}
-                  {gameState.largestArmyOwnerId === p.id && <span className="award-badge">🛡️Quân</span>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
         {/* Phase Instruction Pill */}
         <div className={`phase-pill ${isMyTurn ? 'my-turn' : ''}`}>
           {getPhaseMessage()}
@@ -793,22 +756,60 @@ export default function App() {
         </div>
       )}
 
-      {/* Centered Full-Stage Board */}
+      {/* Main Stage: Left Players Rail + Centered Board */}
       <main className="tabletop-stage">
-        <HexBoard
-          state={gameState}
-          playerId={playerId}
-          buildMode={buildMode}
-          onPlaceSetupSettlement={(vertexId) => socket.emit('place_setup_settlement', { vertexId })}
-          onPlaceSetupRoad={(edgeId) => socket.emit('place_setup_road', { edgeId })}
-          onBuildRoad={(edgeId) => socket.emit('build_road', { edgeId })}
-          onBuildShip={(edgeId) => socket.emit('build_ship', { edgeId })}
-          onBuildSettlement={(vertexId) => socket.emit('build_settlement', { vertexId })}
-          onBuildCity={(vertexId) => socket.emit('build_city', { vertexId })}
-          onBuildWatchtower={(vertexId) => socket.emit('build_watchtower', { vertexId })}
-          onSabotageEdge={(edgeId) => socket.emit('sabotage_edge', { edgeId })}
-          onSelectRobberHex={handleSelectRobberHex}
-        />
+        <aside className="players-rail">
+          {gameState.players.map((p) => {
+            const isTurn = p.id === gameState.currentPlayerId;
+            const isSelf = p.id === playerId;
+            const inVoice = isSelf ? micActive : Boolean(voicePeers[p.id]);
+            const isPeerMuted = isSelf ? micMuted : voicePeers[p.id]?.muted;
+            return (
+              <div key={p.id} className={`player-pill-card ${isTurn ? 'active-turn' : ''} ${p.kicked ? 'kicked' : ''}`}>
+                <div className="player-pill-head">
+                  <span className="dot" style={{ background: p.color.hex }} />
+                  <strong className="player-pill-name">{p.name}{isSelf ? ' (Bạn)' : ''}</strong>
+                  {p.isBot && <span className="badge bot">Bot</span>}
+                  {p.kicked && <span className="badge afk">AFK</span>}
+                  {inVoice && (
+                    <span className={`voice-badge ${isPeerMuted ? 'muted' : 'live'}`} title={isPeerMuted ? 'Mic tắt' : 'Đang bật mic'}>
+                      {isPeerMuted ? '🔇' : '🎙️'}
+                    </span>
+                  )}
+                  <span className="vp-badge">
+                    {isSelf && p.totalVP !== p.publicVP ? `${p.publicVP}(+${p.totalVP - p.publicVP})` : p.publicVP}/{gameState.winVP || 10}⭐
+                  </span>
+                </div>
+                <div className="player-pill-stats">
+                  <span title="Bài tài nguyên">🃏{p.resourceCount}</span>
+                  <span title="Thẻ phát triển">📜{p.devCardCount}</span>
+                  <span title="Đường/Hải trình dài nhất">🛣️{p.longestRoadLength}</span>
+                  <span title="Hiệp sĩ đã dùng">⚔️{p.knightsPlayed}</span>
+                  {p.goldBonusVP > 0 && <span className="award-badge" title="Đảo Vàng (+1 ĐCT)">🪙Vàng</span>}
+                  {gameState.longestRoadOwnerId === p.id && <span className="award-badge">🏆Đường</span>}
+                  {gameState.largestArmyOwnerId === p.id && <span className="award-badge">🛡️Quân</span>}
+                </div>
+              </div>
+            );
+          })}
+        </aside>
+
+        <div className="board-stage-center">
+          <HexBoard
+            state={gameState}
+            playerId={playerId}
+            buildMode={buildMode}
+            onPlaceSetupSettlement={(vertexId) => socket.emit('place_setup_settlement', { vertexId })}
+            onPlaceSetupRoad={(edgeId) => socket.emit('place_setup_road', { edgeId })}
+            onBuildRoad={(edgeId) => socket.emit('build_road', { edgeId })}
+            onBuildShip={(edgeId) => socket.emit('build_ship', { edgeId })}
+            onBuildSettlement={(vertexId) => socket.emit('build_settlement', { vertexId })}
+            onBuildCity={(vertexId) => socket.emit('build_city', { vertexId })}
+            onBuildWatchtower={(vertexId) => socket.emit('build_watchtower', { vertexId })}
+            onSabotageEdge={(edgeId) => socket.emit('sabotage_edge', { edgeId })}
+            onSelectRobberHex={handleSelectRobberHex}
+          />
+        </div>
       </main>
 
       {/* Bottom Tabletop Dock (Thumb-friendly for Mobile & Desktop) */}
