@@ -24,6 +24,29 @@ function spendResources(player, cost) {
   }
 }
 
+const RES_VN = {
+  wood: 'Gỗ 🌲',
+  brick: 'Gạch 🧱',
+  sheep: 'Cừu 🐑',
+  wheat: 'Lúa 🌾',
+  ore: 'Đá ⛰️',
+};
+
+const DEV_VN = {
+  knight: 'Hiệp Sĩ ⚔️',
+  vp: 'Điểm Chiến Thắng 🏆',
+  roadBuilding: 'Mở Đường 🛣️',
+  yearOfPlenty: 'Mùa Bội Thu 🌾',
+  monopoly: 'Độc Quyền 💰',
+};
+
+function formatResCounts(counts) {
+  return Object.entries(counts)
+    .filter(([, amt]) => amt > 0)
+    .map(([r, amt]) => `+${amt} ${RES_VN[r] || r}`)
+    .join(', ');
+}
+
 function addLog(state, text, type = 'info') {
   state.logs.unshift({
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -32,6 +55,18 @@ function addLog(state, text, type = 'info') {
     time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
   });
   if (state.logs.length > 70) state.logs.length = 70;
+}
+
+function addPrivateLog(state, playerId, text, type = 'info') {
+  if (!state.privateLogs) state.privateLogs = {};
+  if (!state.privateLogs[playerId]) state.privateLogs[playerId] = [];
+  state.privateLogs[playerId].unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    text,
+    type,
+    time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+  });
+  if (state.privateLogs[playerId].length > 60) state.privateLogs[playerId].length = 60;
 }
 
 function getHexById(state, hexId) {
@@ -136,6 +171,7 @@ export function createGameState(roomPlayers, mode = 'standard') {
     largestArmyCount: 2,
     winnerId: null,
     lastStealEvent: null,
+    privateLogs: Object.fromEntries(players.map((p) => [p.id, []])),
     logs: [
       {
         id: 'init',
@@ -465,15 +501,22 @@ export function placeSetupSettlement(state, playerId, vertexId) {
   const isSecondRound = state.setupStep >= state.players.length;
   if (isSecondRound) {
     const v = state.board.vertices[vertexId];
+    const gained = {};
     for (const hId of v.adjHexes) {
       const hex = getHexById(state, hId);
       if (hex && hex.resource) {
         current.resources[hex.resource] += 1;
+        gained[hex.resource] = (gained[hex.resource] || 0) + 1;
       }
     }
+    const gainedStr = formatResCounts(gained);
     addLog(state, `${current.name} đặt nhà thứ 2 và nhận tài nguyên khởi đầu.`, 'build');
+    if (gainedStr) {
+      addPrivateLog(state, playerId, `🏠 Đặt nhà thứ 2: nhận ${gainedStr}.`, 'resource');
+    }
   } else {
     addLog(state, `${current.name} đặt nhà khởi đầu thứ 1.`, 'build');
+    addPrivateLog(state, playerId, `🏠 Bạn đặt nhà khởi đầu thứ 1.`, 'build');
   }
 
   state.phase = 'setup_road';
@@ -540,6 +583,7 @@ export function rollDice(state, playerId) {
   );
 
   const gainsByPlayer = {};
+  const gainsMapByPlayer = {};
   const goldPicks = {};
 
   for (const hex of matchingHexes) {
@@ -571,8 +615,17 @@ export function rollDice(state, playerId) {
       if (p && !p.kicked) {
         p.resources[hex.resource] += amount;
         gainsByPlayer[p.id] = gainsByPlayer[p.id] || [];
-        gainsByPlayer[p.id].push(`${amount} ${hex.resource}`);
+        gainsByPlayer[p.id].push(`${amount} ${RES_VN[hex.resource] || hex.resource}`);
+        gainsMapByPlayer[p.id] = gainsMapByPlayer[p.id] || {};
+        gainsMapByPlayer[p.id][hex.resource] = (gainsMapByPlayer[p.id][hex.resource] || 0) + amount;
       }
+    }
+  }
+
+  for (const [pId, counts] of Object.entries(gainsMapByPlayer)) {
+    const msg = formatResCounts(counts);
+    if (msg) {
+      addPrivateLog(state, pId, `🎲 Xúc xắc ra ${sum}: bạn nhận ${msg}.`, 'resource');
     }
   }
 
@@ -607,11 +660,15 @@ export function pickGoldRoll(state, playerId, chosenResources) {
   }
 
   const player = getPlayerById(state, playerId);
+  const counts = {};
   for (const r of chosenResources) {
     player.resources[r] += 1;
+    counts[r] = (counts[r] || 0) + 1;
   }
   delete state.pendingGoldPicks[playerId];
-  addLog(state, `🪙 ${player.name} nhận ${chosenResources.join(', ')} từ Mỏ Vàng.`, 'resource');
+  const chosenStr = formatResCounts(counts);
+  addLog(state, `🪙 ${player.name} nhận tài nguyên từ Mỏ Vàng.`, 'resource');
+  addPrivateLog(state, playerId, `🪙 Mỏ Vàng trúng số: bạn nhận ${chosenStr}.`, 'resource');
 
   if (Object.keys(state.pendingGoldPicks).length === 0) {
     state.phase = 'action';
@@ -638,6 +695,7 @@ export function discardCards(state, playerId, cards) {
   }
   delete state.pendingDiscards[playerId];
   addLog(state, `${player.name} đã bỏ ${needed} lá bài.`, 'robber');
+  addPrivateLog(state, playerId, `🗑️ Bạn đã bỏ ${needed} lá bài vì ra số 7.`, 'robber');
 
   if (Object.keys(state.pendingDiscards).length === 0) {
     state.phase = 'robber';
@@ -714,6 +772,8 @@ export function moveRobber(state, playerId, hexId, stealFromPlayerId = null) {
         resource: stolen,
       };
       addLog(state, `${label} ${current.name} chặn ô và cướp 1 lá từ ${victim.name}.`, 'robber');
+      addPrivateLog(state, current.id, `🥷 Bạn cướp được 1 ${RES_VN[stolen] || stolen} từ ${victim.name}.`, 'resource');
+      addPrivateLog(state, victim.id, `🏴‍☠️ Bạn bị ${current.name} cướp mất 1 ${RES_VN[stolen] || stolen}!`, 'robber');
     }
   } else {
     addLog(state, `${label} ${current.name} di chuyển ${isSea ? 'Tàu Cướp Biển' : 'Tên Cướp'}.`, 'robber');
@@ -738,6 +798,7 @@ export function buildRoad(state, playerId, edgeId) {
   state.edgeOwners[edgeId] = { playerId, type: 'road' };
   current.roadsBuilt += 1;
   addLog(state, `🛣️ ${current.name} xây 1 con đường.`, 'build');
+  addPrivateLog(state, playerId, `🛣️ Bạn đã xây 1 con đường.`, 'build');
 
   if (isFree) {
     state.freeRoadsRemaining -= 1;
@@ -766,6 +827,7 @@ export function buildShip(state, playerId, edgeId) {
   state.edgeOwners[edgeId] = { playerId, type: 'ship' };
   current.shipsBuilt += 1;
   addLog(state, `⛵ ${current.name} đóng 1 chiếc Thuyền ra khơi.`, 'build');
+  addPrivateLog(state, playerId, `⛵ Bạn đã đóng 1 chiếc Thuyền.`, 'build');
 
   updateAwardsAndCheckWin(state);
   return { ok: true };
@@ -787,8 +849,10 @@ export function buildSettlement(state, playerId, vertexId) {
   if (state.mode === 'seafarers' && isGoldVertex(state, vertexId) && current.goldBonusVP === 0) {
     current.goldBonusVP = 1;
     addLog(state, `🪙 ${current.name} đặt chân lên Đảo Vàng (+1 ĐCT thưởng)!`, 'award');
+    addPrivateLog(state, playerId, `🪙 Bạn đặt chân lên Đảo Vàng (+1 ĐCT thưởng)!`, 'award');
   } else {
     addLog(state, `🏠 ${current.name} xây 1 Nhà mới!`, 'build');
+    addPrivateLog(state, playerId, `🏠 Bạn đã xây 1 Nhà mới.`, 'build');
   }
 
   updateAwardsAndCheckWin(state);
@@ -809,6 +873,7 @@ export function buildCity(state, playerId, vertexId) {
   current.settlementsBuilt -= 1;
   current.citiesBuilt += 1;
   addLog(state, `🏰 ${current.name} nâng cấp lên Thành phố!`, 'build');
+  addPrivateLog(state, playerId, `🏰 Bạn nâng cấp 1 Thành phố.`, 'build');
 
   updateAwardsAndCheckWin(state);
   return { ok: true };
@@ -828,6 +893,7 @@ export function buildWatchtower(state, playerId, vertexId) {
   state.vertexOwners[vertexId] = { playerId, type: 'watchtower' };
   current.watchtowersBuilt = (current.watchtowersBuilt || 0) + 1;
   addLog(state, `🗼 ${current.name} dựng 1 Tháp Canh để chặn đường và giảm sản lượng Thành phố liền kề!`, 'build');
+  addPrivateLog(state, playerId, `🗼 Bạn dựng 1 Tháp Canh (tốn 2 Đá + 1 Gỗ).`, 'build');
 
   updateAwardsAndCheckWin(state);
   return { ok: true };
@@ -859,6 +925,20 @@ export function sabotageEdge(state, playerId, edgeId) {
     `💣 ${current.name} đã ${wasShip ? 'đốt 1 Thuyền' : 'phá 1 Đường'} ở đầu mút của ${target?.name || 'đối thủ'}!`,
     'robber'
   );
+  addPrivateLog(
+    state,
+    playerId,
+    `💣 Bạn đã ${wasShip ? 'đốt 1 Thuyền' : 'phá 1 Đường'} của ${target?.name || 'đối thủ'} (tốn 2 Đá + 1 Gạch).`,
+    'build'
+  );
+  if (target) {
+    addPrivateLog(
+      state,
+      target.id,
+      `💥 ${wasShip ? 'Thuyền' : 'Đường'} của bạn vừa bị ${current.name} phá huỷ!`,
+      'robber'
+    );
+  }
 
   updateAwardsAndCheckWin(state);
   return { ok: true };
@@ -877,10 +957,12 @@ export function buyDevCard(state, playerId) {
     current.vpCards += 1;
     current.devCards.push({ type, boughtTurn: state.turnNumber, used: true });
     addLog(state, `🃏 ${current.name} mua 1 Thẻ Phát Triển.`, 'dev');
+    addPrivateLog(state, playerId, `🃏 Bạn mua được thẻ: ${DEV_VN[type] || type}.`, 'dev');
     updateAwardsAndCheckWin(state);
   } else {
     current.devCards.push({ type, boughtTurn: state.turnNumber, used: false });
     addLog(state, `🃏 ${current.name} mua 1 Thẻ Phát Triển.`, 'dev');
+    addPrivateLog(state, playerId, `🃏 Bạn mua được thẻ: ${DEV_VN[type] || type}.`, 'dev');
   }
   return { ok: true, cardType: type };
 }
@@ -932,7 +1014,8 @@ export function playDevCard(state, playerId, cardType, payload = {}) {
     }
     current.resources[r1] += 1;
     current.resources[r2] += 1;
-    addLog(state, `🌾 ${current.name} dùng thẻ Mùa Bội Thu, nhận ${r1} & ${r2}.`, 'dev');
+    addLog(state, `🌾 ${current.name} dùng thẻ Mùa Bội Thu, nhận 2 tài nguyên.`, 'dev');
+    addPrivateLog(state, playerId, `🌾 Mùa Bội Thu: bạn nhận +1 ${RES_VN[r1] || r1}, +1 ${RES_VN[r2] || r2}.`, 'resource');
     return { ok: true };
   }
 
@@ -947,11 +1030,15 @@ export function playDevCard(state, playerId, cardType, payload = {}) {
     for (const p of state.players) {
       if (p.id === playerId || p.kicked) continue;
       const amt = p.resources[resource] || 0;
-      p.resources[resource] = 0;
-      stolenTotal += amt;
+      if (amt > 0) {
+        p.resources[resource] = 0;
+        stolenTotal += amt;
+        addPrivateLog(state, p.id, `💸 Bạn bị ${current.name} dùng Độc Quyền lấy mất ${amt} ${RES_VN[resource] || resource}!`, 'robber');
+      }
     }
     current.resources[resource] += stolenTotal;
-    addLog(state, `💰 ${current.name} dùng thẻ Độc Quyền (${resource}), thu được ${stolenTotal} lá!`, 'dev');
+    addLog(state, `💰 ${current.name} dùng thẻ Độc Quyền (${RES_VN[resource] || resource}), thu được ${stolenTotal} lá!`, 'dev');
+    addPrivateLog(state, playerId, `💰 Độc Quyền: bạn thu được +${stolenTotal} ${RES_VN[resource] || resource} từ cả bàn.`, 'resource');
     return { ok: true };
   }
 
@@ -973,7 +1060,8 @@ export function bankTrade(state, playerId, giveResource, receiveResource) {
 
   current.resources[giveResource] -= rate;
   current.resources[receiveResource] += 1;
-  addLog(state, `⚓ ${current.name} đổi ${rate} ${giveResource} lấy 1 ${receiveResource}.`, 'trade');
+  addLog(state, `⚓ ${current.name} đổi ${rate} ${RES_VN[giveResource] || giveResource} lấy 1 ${RES_VN[receiveResource] || receiveResource}.`, 'trade');
+  addPrivateLog(state, playerId, `⚓ Đổi Cảng/Ngân hàng: -${rate} ${RES_VN[giveResource] || giveResource} ➔ +1 ${RES_VN[receiveResource] || receiveResource}.`, 'trade');
   return { ok: true };
 }
 
@@ -1038,6 +1126,8 @@ export function respondTrade(state, playerId, accept) {
   }
   state.activeTrade = null;
   addLog(state, `✅ ${responder.name} đã chấp nhận giao dịch với ${proposer.name}!`, 'trade');
+  addPrivateLog(state, proposer.id, `🤝 Giao dịch thành công với ${responder.name} (+${formatResCounts(trade.request)}).`, 'trade');
+  addPrivateLog(state, responder.id, `🤝 Bạn chấp nhận giao dịch với ${proposer.name} (+${formatResCounts(trade.offer)}).`, 'trade');
   return { ok: true };
 }
 
@@ -1228,6 +1318,7 @@ export function sanitizeStateForPlayer(state, viewerId, turnDeadline = null, afk
         }
       : null,
     logs: state.logs,
+    privateLogs: state.privateLogs?.[viewerId] || [],
     validPlacements: {
       setupSettlement:
         state.phase === 'setup_settlement' && current?.id === viewerId

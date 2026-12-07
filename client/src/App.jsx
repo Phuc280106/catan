@@ -38,6 +38,7 @@ export default function App() {
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(null);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
+  const [logTab, setLogTab] = useState('public'); // 'public' | 'private'
   const [showDevDrawer, setShowDevDrawer] = useState(false);
   const [devModalMode, setDevModalMode] = useState(null); // null | 'yearOfPlenty' | 'monopoly'
   const [robberHexChoice, setRobberHexChoice] = useState(null); // { hexId, targets }
@@ -1011,7 +1012,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Drawer: Game Log */}
+      {/* Drawer: Game Log (Public & Private Tabs) */}
       {showLogDrawer && (
         <div className="drawer-backdrop" onClick={() => setShowLogDrawer(false)}>
           <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
@@ -1019,12 +1020,30 @@ export default function App() {
               <h3>💬 Nhật ký ván đấu</h3>
               <button className="btn-ghost" onClick={() => setShowLogDrawer(false)}>✕</button>
             </div>
+            <div className="tabs" style={{ marginBottom: 10 }}>
+              <button
+                className={logTab === 'public' ? 'active' : ''}
+                onClick={() => setLogTab('public')}
+              >
+                🌍 Chung ({gameState.logs?.length || 0})
+              </button>
+              <button
+                className={logTab === 'private' ? 'active' : ''}
+                onClick={() => setLogTab('private')}
+              >
+                👤 Cá nhân ({gameState.privateLogs?.length || 0})
+              </button>
+            </div>
             <div className="log-list drawer-log-list">
-              {gameState.logs.map((log) => (
-                <div key={log.id} className={`log-item ${log.type}`}>
-                  <span className="log-time">[{log.time}]</span> {log.text}
-                </div>
-              ))}
+              {(logTab === 'public' ? gameState.logs : gameState.privateLogs || []).length === 0 ? (
+                <p className="hint center">Chưa có ghi chép nào.</p>
+              ) : (
+                (logTab === 'public' ? gameState.logs : gameState.privateLogs || []).map((log) => (
+                  <div key={log.id} className={`log-item ${log.type}`}>
+                    <span className="log-time">[{log.time}]</span> {log.text}
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
