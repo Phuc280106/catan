@@ -202,7 +202,7 @@ export default function HexBoard({
 
   const canMoveRobber = isMyTurn && phase === 'robber';
   const isSeafarers = board.mode === 'seafarers';
-  const vb = isSeafarers ? '-455 -420 910 840' : '-345 -320 690 640';
+  const vb = isSeafarers ? '-425 -395 850 790' : '-325 -300 650 600';
   const [vbX, vbY, vbW, vbH] = vb.split(' ');
 
   function handleVertexClick(vId) {

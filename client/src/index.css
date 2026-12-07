@@ -656,15 +656,15 @@ input[type="text"]:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 12px;
+  padding: 4px 10px;
 }
 
 .board-wrapper {
   height: 100%;
   max-height: 100%;
-  width: auto;
+  width: min(96%, calc((100dvh - 185px) * 1.08));
   max-width: 100%;
-  aspect-ratio: 690 / 640;
+  aspect-ratio: 650 / 600;
   border-radius: 20px;
   overflow: hidden;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
@@ -802,11 +802,12 @@ input[type="text"]:focus {
     padding: 4px 10px;
   }
   .tabletop-stage {
-    padding: 4px;
+    padding: 2px 4px;
   }
-  .board-wrapper {
+  .board-wrapper,
+  .board-wrapper.seafarers-board {
     width: 100%;
-    height: auto;
+    height: 100%;
     max-height: 100%;
   }
   .bottom-dock {
@@ -1398,7 +1399,8 @@ input[type="text"]:focus {
 }
 
 .board-wrapper.seafarers-board {
-  aspect-ratio: 910 / 840;
+  width: min(98%, calc((100dvh - 185px) * 1.08));
+  aspect-ratio: 850 / 790;
 }
 
 .mode-selector {
