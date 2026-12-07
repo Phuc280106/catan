@@ -662,9 +662,9 @@ input[type="text"]:focus {
 .board-wrapper {
   height: 100%;
   max-height: 100%;
-  width: min(96%, calc((100dvh - 185px) * 1.08));
+  width: min(52vw, calc((100dvh - 190px) * 1.08));
   max-width: 100%;
-  aspect-ratio: 650 / 600;
+  aspect-ratio: 680 / 630;
   border-radius: 20px;
   overflow: hidden;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
@@ -1399,8 +1399,8 @@ input[type="text"]:focus {
 }
 
 .board-wrapper.seafarers-board {
-  width: min(98%, calc((100dvh - 185px) * 1.08));
-  aspect-ratio: 850 / 790;
+  width: min(52vw, calc((100dvh - 190px) * 1.08));
+  aspect-ratio: 900 / 830;
 }
 
 .mode-selector {
