@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import HexBoard from './components/HexBoard.jsx';
+import Board3D from './components/Board3D.jsx';
 import DiceOverlay from './components/DiceOverlay.jsx';
 import {
   DevCardResourceModal,
@@ -34,6 +35,7 @@ export default function App() {
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
   const [showDevDrawer, setShowDevDrawer] = useState(false);
+  const [is3D, setIs3D] = useState(true);
   const [devModalMode, setDevModalMode] = useState(null); // null | 'yearOfPlenty' | 'monopoly'
   const [robberHexChoice, setRobberHexChoice] = useState(null); // { hexId, targets }
   const [muted, setMuted] = useState(sound.muted);
@@ -478,6 +480,17 @@ export default function App() {
             )}
 
             <button
+              className={`btn-hud ${is3D ? 'active' : ''}`}
+              onClick={() => {
+                sound.playClick();
+                setIs3D((v) => !v);
+              }}
+              title="Chuyển đổi góc nhìn 3D / 2D"
+            >
+              {is3D ? '🧊 3D' : '🗺️ 2D'}
+            </button>
+
+            <button
               className={`btn-hud ${showDevDrawer ? 'active' : ''}`}
               onClick={() => {
                 sound.playClick();
@@ -643,17 +656,31 @@ export default function App() {
 
       {/* Centered Full-Stage Board */}
       <main className="tabletop-stage">
-        <HexBoard
-          state={gameState}
-          playerId={playerId}
-          buildMode={buildMode}
-          onPlaceSetupSettlement={(vertexId) => socket.emit('place_setup_settlement', { vertexId })}
-          onPlaceSetupRoad={(edgeId) => socket.emit('place_setup_road', { edgeId })}
-          onBuildRoad={(edgeId) => socket.emit('build_road', { edgeId })}
-          onBuildSettlement={(vertexId) => socket.emit('build_settlement', { vertexId })}
-          onBuildCity={(vertexId) => socket.emit('build_city', { vertexId })}
-          onSelectRobberHex={handleSelectRobberHex}
-        />
+        {is3D ? (
+          <Board3D
+            state={gameState}
+            playerId={playerId}
+            buildMode={buildMode}
+            onPlaceSetupSettlement={(vertexId) => socket.emit('place_setup_settlement', { vertexId })}
+            onPlaceSetupRoad={(edgeId) => socket.emit('place_setup_road', { edgeId })}
+            onBuildRoad={(edgeId) => socket.emit('build_road', { edgeId })}
+            onBuildSettlement={(vertexId) => socket.emit('build_settlement', { vertexId })}
+            onBuildCity={(vertexId) => socket.emit('build_city', { vertexId })}
+            onSelectRobberHex={handleSelectRobberHex}
+          />
+        ) : (
+          <HexBoard
+            state={gameState}
+            playerId={playerId}
+            buildMode={buildMode}
+            onPlaceSetupSettlement={(vertexId) => socket.emit('place_setup_settlement', { vertexId })}
+            onPlaceSetupRoad={(edgeId) => socket.emit('place_setup_road', { edgeId })}
+            onBuildRoad={(edgeId) => socket.emit('build_road', { edgeId })}
+            onBuildSettlement={(vertexId) => socket.emit('build_settlement', { vertexId })}
+            onBuildCity={(vertexId) => socket.emit('build_city', { vertexId })}
+            onSelectRobberHex={handleSelectRobberHex}
+          />
+        )}
       </main>
 
       {/* Bottom Tabletop Dock (Thumb-friendly for Mobile & Desktop) */}

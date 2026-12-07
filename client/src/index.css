@@ -671,6 +671,53 @@ input[type="text"]:focus {
   border: 2px solid rgba(255, 255, 255, 0.14);
 }
 
+.board-3d-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 2px solid rgba(251, 191, 36, 0.35);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 32px rgba(56, 189, 248, 0.2);
+}
+
+.board-3d-canvas {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.board-3d-controls {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.board-3d-controls button {
+  pointer-events: auto;
+  backdrop-filter: blur(6px);
+  background: rgba(15, 23, 42, 0.78);
+}
+
+.board-3d-hint {
+  font-size: 0.74rem;
+  color: rgba(226, 232, 240, 0.85);
+  background: rgba(15, 23, 42, 0.65);
+  padding: 4px 10px;
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+}
+
+@media (max-width: 640px) {
+  .board-3d-hint {
+    display: none;
+  }
+}
+
 /* Bottom Tabletop Dock */
 .bottom-dock {
   display: flex;
