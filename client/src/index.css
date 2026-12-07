@@ -1404,3 +1404,35 @@ input[type="text"]:focus {
 .hint.center {
   text-align: center;
 }
+
+.rules-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.rules-block {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.rules-block h4 {
+  font-size: 0.94rem;
+  color: #fbbf24;
+  margin-bottom: 6px;
+}
+
+.rules-block ul,
+.rules-block ol {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: #e2e8f0;
+  line-height: 1.45;
+}

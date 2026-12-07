@@ -324,3 +324,50 @@ export function GameOverModal({ state, isHost, onRestart }) {
     </div>
   );
 }
+
+export function RulesModal({ onClose }) {
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3>📖 Luật Chơi Catan</h3>
+          <button className="btn-ghost" onClick={onClose}>✕</button>
+        </div>
+
+        <div className="rules-content">
+          <div className="rules-block">
+            <h4>🎯 Mục tiêu &amp; Điểm Chiến Thắng (10 ĐCT)</h4>
+            <ul>
+              <li>🏠 <strong>Nhà:</strong> 1 ĐCT <em>(tối đa 5 Nhà)</em></li>
+              <li>🏰 <strong>Thành phố:</strong> 2 ĐCT <em>(nâng từ Nhà, tối đa 4 Thành phố)</em></li>
+              <li>🏆 <strong>Con Đường Dài Nhất:</strong> +2 ĐCT <em>(từ 5 đoạn liên tiếp trở lên)</em></li>
+              <li>🛡️ <strong>Đội Quân Lớn Nhất:</strong> +2 ĐCT <em>(dùng từ 3 thẻ Hiệp Sĩ trở lên)</em></li>
+              <li>🃏 <strong>Thẻ Điểm Chiến Thắng:</strong> +1 ĐCT/lá <em>(tự cộng ngầm)</em></li>
+            </ul>
+          </div>
+
+          <div className="rules-block">
+            <h4>🛠️ Chi phí xây dựng</h4>
+            <ul>
+              <li>🛣️ <strong>Đường:</strong> 🌲1 Gỗ + 🧱1 Gạch</li>
+              <li>🏠 <strong>Nhà:</strong> 🌲1 Gỗ + 🧱1 Gạch + 🐑1 Cừu + 🌾1 Lúa</li>
+              <li>🏰 <strong>Thành phố:</strong> 🌾2 Lúa + ⛰️3 Đá</li>
+              <li>🃏 <strong>Thẻ Phát Triển:</strong> 🐑1 Cừu + 🌾1 Lúa + ⛰️1 Đá</li>
+            </ul>
+          </div>
+
+          <div className="rules-block">
+            <h4>🔄 Cách chơi</h4>
+            <ol>
+              <li><strong>Khởi đầu (2 lượt):</strong> Lượt 1 đi xuôi, lượt 2 đi ngược. Đặt 1 Nhà + 1 Đường nối liền. Nhà phải cách Nhà khác ít nhất 2 cạnh. Đặt Nhà thứ 2 xong được nhận tài nguyên quanh nhà đó.</li>
+              <li><strong>Tung xúc xắc:</strong> Ra số khác 7 → các ô trùng số phát tài nguyên (Nhà +1, Thành phố +2). Ra <strong>số 7</strong> → ai cầm trên 7 lá phải bỏ một nửa; người tung dời <strong>Tên Cướp</strong> để chặn ô và bốc trộm 1 lá của đối thủ.</li>
+              <li><strong>Hành động:</strong> Giao dịch với bàn hoặc Ngân hàng/Cảng (4:1, 3:1, 2:1), xây công trình, hoặc dùng tối đa <strong>1 Thẻ Phát Triển/lượt</strong> (thẻ mới mua chờ lượt sau mới dùng được).</li>
+            </ol>
+          </div>
+        </div>
+
+        <button className="btn-primary full-width" onClick={onClose}>Đã hiểu!</button>
+      </div>
+    </div>
+  );
+}

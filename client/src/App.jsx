@@ -7,6 +7,7 @@ import {
   DiscardModal,
   GameOverModal,
   RobberStealModal,
+  RulesModal,
   TradeModal,
 } from './components/Modals.jsx';
 import { BUILD_COSTS, DEV_CARD_META, RESOURCE_META, RESOURCES } from './constants.js';
@@ -32,6 +33,7 @@ export default function App() {
 
   const [buildMode, setBuildMode] = useState(null); // null | 'road' | 'settlement' | 'city'
   const [showTradeModal, setShowTradeModal] = useState(false);
+  const [showRulesModal, setShowRulesModal] = useState(false);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
   const [showDevDrawer, setShowDevDrawer] = useState(false);
   const [devModalMode, setDevModalMode] = useState(null); // null | 'yearOfPlenty' | 'monopoly'
@@ -257,10 +259,17 @@ export default function App() {
       <div className="lobby-shell">
         <header className="brand-header">
           <div className="brand-logo">🏝️ CATAN ONLINE</div>
-          <span className={`conn-pill ${connected ? 'online' : 'offline'}`}>
-            {connected ? '● Đã kết nối' : '○ Đang kết nối...'}
-          </span>
+          <div className="top-right">
+            <button className="btn-hud" onClick={() => setShowRulesModal(true)}>
+              📖 Luật chơi
+            </button>
+            <span className={`conn-pill ${connected ? 'online' : 'offline'}`}>
+              {connected ? '● Đã kết nối' : '○ Đang kết nối...'}
+            </span>
+          </div>
         </header>
+
+        {showRulesModal && <RulesModal onClose={() => setShowRulesModal(false)} />}
 
         {errorMsg && <div className="toast-error">{errorMsg}</div>}
 
@@ -499,6 +508,17 @@ export default function App() {
               title="Nhật ký ván đấu"
             >
               💬 Nhật ký
+            </button>
+
+            <button
+              className="btn-hud"
+              onClick={() => {
+                sound.playClick();
+                setShowRulesModal(true);
+              }}
+              title="Xem luật chơi"
+            >
+              📖 Luật
             </button>
 
             <button
@@ -868,6 +888,8 @@ export default function App() {
           onClose={() => setShowTradeModal(false)}
         />
       )}
+
+      {showRulesModal && <RulesModal onClose={() => setShowRulesModal(false)} />}
 
       {gameState.phase === 'game_over' && (
         <GameOverModal
