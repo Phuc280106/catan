@@ -30,7 +30,7 @@ import { stepBots } from './bot.js';
 const PORT = process.env.PORT || 3001;
 const app = express();
 app.use(cors());
-app.get('/health', (_req, res) => res.json({ ok: true }));
+app.get('/health', (_req, res) => res.json({ ok: true, activeRooms: rooms.size }));
 
 // Serve built React client in production (single-service deploy)
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -47,7 +47,51 @@ const io = new Server(server, {
   cors: { origin: '*' },
 });
 
-const rooms = new Map(); // roomCode -> { code, hostId, players: [{ id, name, color, isBot, socketId, connected }], state, botTimer }
+const rooms = new Map(); // roomCode -> { code, hostId, players, state, botTimer, cleanupTimer, lastActivity }
+
+const EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;     // 5 minutes after all humans disconnect
+const STALE_ROOM_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours of total inactivity
+
+function destroyRoom(roomCode) {
+  const room = rooms.get(roomCode);
+  if (!room) return;
+  if (room.botTimer) clearTimeout(room.botTimer);
+  if (room.cleanupTimer) clearTimeout(room.cleanupTimer);
+  rooms.delete(roomCode);
+}
+
+function touchRoom(room) {
+  room.lastActivity = Date.now();
+  if (room.cleanupTimer) {
+    clearTimeout(room.cleanupTimer);
+    room.cleanupTimer = null;
+  }
+}
+
+function scheduleCleanupIfEmpty(room) {
+  const anyHumanConnected = room.players.some((p) => !p.isBot && p.connected);
+  if (anyHumanConnected) {
+    if (room.cleanupTimer) {
+      clearTimeout(room.cleanupTimer);
+      room.cleanupTimer = null;
+    }
+    return;
+  }
+  if (!room.cleanupTimer) {
+    room.cleanupTimer = setTimeout(() => {
+      destroyRoom(room.code);
+    }, EMPTY_ROOM_TTL_MS);
+  }
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of rooms.entries()) {
+    if (now - (room.lastActivity || 0) > STALE_ROOM_TTL_MS) {
+      destroyRoom(code);
+    }
+  }
+}, 10 * 60 * 1000).unref();
 
 function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -104,6 +148,7 @@ function scheduleBotStep(room) {
 function handleAction(socket, roomCode, playerId, fn) {
   const room = rooms.get(roomCode);
   if (!room || !room.state) return socket.emit('action_error', 'Phòng không tồn tại hoặc chưa bắt đầu.');
+  touchRoom(room);
   const res = fn(room.state);
   if (res?.error) {
     return socket.emit('action_error', res.error);
@@ -132,6 +177,8 @@ io.on('connection', (socket) => {
       ],
       state: null,
       botTimer: null,
+      cleanupTimer: null,
+      lastActivity: Date.now(),
     };
     rooms.set(code, room);
     socket.join(code);
@@ -171,6 +218,7 @@ io.on('connection', (socket) => {
 
     player.socketId = socket.id;
     player.connected = true;
+    touchRoom(room);
     socket.join(room.code);
     socket.data = { roomCode: room.code, playerId };
     broadcastRoom(room);
@@ -361,6 +409,7 @@ io.on('connection', (socket) => {
         socket.to(roomCode).emit('voice_peer_left', { playerId });
       }
       broadcastRoom(room);
+      scheduleCleanupIfEmpty(room);
     }
   });
 });
