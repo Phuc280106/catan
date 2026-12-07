@@ -99,6 +99,7 @@ export function createGameState(roomPlayers, mode = 'standard') {
     shipsBuilt: 0,
     settlementsBuilt: 0,
     citiesBuilt: 0,
+    watchtowersBuilt: 0,
     longestRoadLength: 0,
   }));
 
@@ -237,6 +238,46 @@ export function getValidCityVertices(state, playerId) {
   return Object.keys(state.vertexOwners).filter(
     (vId) => state.vertexOwners[vId].playerId === playerId && state.vertexOwners[vId].type === 'settlement'
   );
+}
+
+export function getValidWatchtowerVertices(state, playerId) {
+  if (state.mode !== 'seafarers') return [];
+  const player = getPlayerById(state, playerId);
+  if (!player || player.kicked || (player.watchtowersBuilt || 0) >= 3) return [];
+
+  return Object.keys(state.board.vertices).filter((vId) => {
+    if (state.vertexOwners[vId]) return false;
+    if (!hasLandHexAtVertex(state, vId)) return false;
+    const v = state.board.vertices[vId];
+    return v.adjEdges.some((eId) => state.edgeOwners[eId]?.playerId === playerId);
+  });
+}
+
+export function getValidSabotageEdges(state, playerId) {
+  if (state.mode !== 'seafarers') return [];
+  const player = getPlayerById(state, playerId);
+  if (!player || player.kicked) return [];
+
+  return Object.keys(state.edgeOwners).filter((eId) => {
+    const owner = state.edgeOwners[eId];
+    if (!owner || owner.playerId === playerId) return false;
+    const targetId = owner.playerId;
+    const edge = state.board.edges[eId];
+
+    // Must NOT be directly anchored to target's Settlement or City
+    const touchesTargetBase = edge.vertices.some((vId) => {
+      const vo = state.vertexOwners[vId];
+      return vo && vo.playerId === targetId && (vo.type === 'settlement' || vo.type === 'city');
+    });
+    if (touchesTargetBase) return false;
+
+    // At least one endpoint must be a loose tip (no vertexOwner and no other edge of targetId)
+    return edge.vertices.some((vId) => {
+      if (state.vertexOwners[vId]) return false;
+      const v = state.board.vertices[vId];
+      return !v.adjEdges.some((adjE) => adjE !== eId && state.edgeOwners[adjE]?.playerId === targetId);
+    });
+  });
 }
 
 export function getPlayerHarbors(state, playerId) {
@@ -502,11 +543,19 @@ export function rollDice(state, playerId) {
   const goldPicks = {};
 
   for (const hex of matchingHexes) {
+    const isReducedByWatchtower = (vId, ownerId) => {
+      const v = state.board.vertices[vId];
+      return v.adjVertices.some(
+        (adjId) => state.vertexOwners[adjId]?.type === 'watchtower' && state.vertexOwners[adjId]?.playerId !== ownerId
+      );
+    };
+
     if (hex.terrain === 'gold') {
       for (const vId of hex.vertices) {
         const owner = state.vertexOwners[vId];
-        if (!owner) continue;
-        const amount = owner.type === 'city' ? 2 : 1;
+        if (!owner || owner.type === 'watchtower') continue;
+        let amount = owner.type === 'city' ? 2 : 1;
+        if (owner.type === 'city' && isReducedByWatchtower(vId, owner.playerId)) amount = 1;
         goldPicks[owner.playerId] = (goldPicks[owner.playerId] || 0) + amount;
       }
       continue;
@@ -515,8 +564,9 @@ export function rollDice(state, playerId) {
     if (!hex.resource) continue;
     for (const vId of hex.vertices) {
       const owner = state.vertexOwners[vId];
-      if (!owner) continue;
-      const amount = owner.type === 'city' ? 2 : 1;
+      if (!owner || owner.type === 'watchtower') continue;
+      let amount = owner.type === 'city' ? 2 : 1;
+      if (owner.type === 'city' && isReducedByWatchtower(vId, owner.playerId)) amount = 1;
       const p = getPlayerById(state, owner.playerId);
       if (p && !p.kicked) {
         p.resources[hex.resource] += amount;
@@ -759,6 +809,56 @@ export function buildCity(state, playerId, vertexId) {
   current.settlementsBuilt -= 1;
   current.citiesBuilt += 1;
   addLog(state, `🏰 ${current.name} nâng cấp lên Thành phố!`, 'build');
+
+  updateAwardsAndCheckWin(state);
+  return { ok: true };
+}
+
+export function buildWatchtower(state, playerId, vertexId) {
+  if (state.mode !== 'seafarers') return { error: 'Chỉ dùng trong chế độ Biển Khơi (5-8 người).' };
+  if (state.phase !== 'action') return { error: 'Chưa thể xây Tháp Canh lúc này.' };
+  const current = getCurrentPlayer(state);
+  if (current.id !== playerId) return { error: 'Chưa tới lượt bạn.' };
+  if (!hasResources(current, BUILD_COSTS.watchtower)) return { error: 'Không đủ 2 Đá + 1 Gỗ.' };
+
+  const valid = getValidWatchtowerVertices(state, playerId);
+  if (!valid.includes(vertexId)) return { error: 'Vị trí đặt Tháp Canh không hợp lệ.' };
+
+  spendResources(current, BUILD_COSTS.watchtower);
+  state.vertexOwners[vertexId] = { playerId, type: 'watchtower' };
+  current.watchtowersBuilt = (current.watchtowersBuilt || 0) + 1;
+  addLog(state, `🗼 ${current.name} dựng 1 Tháp Canh để chặn đường và giảm sản lượng Thành phố liền kề!`, 'build');
+
+  updateAwardsAndCheckWin(state);
+  return { ok: true };
+}
+
+export function sabotageEdge(state, playerId, edgeId) {
+  if (state.mode !== 'seafarers') return { error: 'Chỉ dùng trong chế độ Biển Khơi (5-8 người).' };
+  if (state.phase !== 'action') return { error: 'Chưa thể phá đường/thuyền lúc này.' };
+  const current = getCurrentPlayer(state);
+  if (current.id !== playerId) return { error: 'Chưa tới lượt bạn.' };
+  if (!hasResources(current, BUILD_COSTS.sabotage)) return { error: 'Không đủ 2 Đá + 1 Gạch.' };
+
+  const valid = getValidSabotageEdges(state, playerId);
+  if (!valid.includes(edgeId)) return { error: 'Chỉ phá được Đường/Thuyền ở đầu mút của đối thủ (không nối trực tiếp vào Nhà/Thành phố).' };
+
+  const owner = state.edgeOwners[edgeId];
+  const target = getPlayerById(state, owner.playerId);
+  const wasShip = owner.type === 'ship';
+
+  spendResources(current, BUILD_COSTS.sabotage);
+  delete state.edgeOwners[edgeId];
+  if (target) {
+    if (wasShip) target.shipsBuilt = Math.max(0, (target.shipsBuilt || 0) - 1);
+    else target.roadsBuilt = Math.max(0, (target.roadsBuilt || 0) - 1);
+  }
+
+  addLog(
+    state,
+    `💣 ${current.name} đã ${wasShip ? 'đốt 1 Thuyền' : 'phá 1 Đường'} ở đầu mút của ${target?.name || 'đối thủ'}!`,
+    'robber'
+  );
 
   updateAwardsAndCheckWin(state);
   return { ok: true };
@@ -1152,6 +1252,14 @@ export function sanitizeStateForPlayer(state, viewerId, turnDeadline = null, afk
       city:
         state.phase === 'action' && current?.id === viewerId
           ? getValidCityVertices(state, viewerId)
+          : [],
+      watchtower:
+        state.phase === 'action' && current?.id === viewerId
+          ? getValidWatchtowerVertices(state, viewerId)
+          : [],
+      sabotage:
+        state.phase === 'action' && current?.id === viewerId
+          ? getValidSabotageEdges(state, viewerId)
           : [],
     },
     players: state.players.map((p) => {

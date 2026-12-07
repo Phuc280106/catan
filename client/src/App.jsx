@@ -531,6 +531,8 @@ export default function App() {
         if (buildMode === 'ship') return '⛵ Chọn cạnh xanh trên bản đồ để đóng Thuyền ra khơi.';
         if (buildMode === 'settlement') return '🏠 Chọn giao điểm vàng trên bản đồ để xây Nhà.';
         if (buildMode === 'city') return '🏰 Chọn Nhà của bạn có viền vàng để nâng cấp Thành phố.';
+        if (buildMode === 'watchtower') return '🗼 Chọn giao điểm tím nối với đường/thuyền của bạn để dựng Tháp Canh.';
+        if (buildMode === 'sabotage') return '💣 Chọn Đường/Thuyền đầu mút viền đỏ của đối thủ để phá huỷ.';
         return isMyTurn ? '⚡ Lượt của bạn: Xây dựng, Giao dịch, Dùng thẻ hoặc Kết thúc lượt.' : `⏳ ${name} đang hành động...`;
       default:
         return '';
@@ -802,6 +804,8 @@ export default function App() {
           onBuildShip={(edgeId) => socket.emit('build_ship', { edgeId })}
           onBuildSettlement={(vertexId) => socket.emit('build_settlement', { vertexId })}
           onBuildCity={(vertexId) => socket.emit('build_city', { vertexId })}
+          onBuildWatchtower={(vertexId) => socket.emit('build_watchtower', { vertexId })}
+          onSabotageEdge={(edgeId) => socket.emit('sabotage_edge', { edgeId })}
           onSelectRobberHex={handleSelectRobberHex}
         />
       </main>
@@ -879,6 +883,38 @@ export default function App() {
               <span className="dock-btn-label">Thành phố</span>
               <small>🌾2 ⛰️3</small>
             </button>
+
+            {gameState.mode === 'seafarers' && (
+              <>
+                <button
+                  className={`dock-btn ${buildMode === 'watchtower' ? 'selected' : ''}`}
+                  disabled={!isMyTurn || gameState.phase !== 'action' || !canAfford(myPlayer.resources, BUILD_COSTS.watchtower) || (gameState.validPlacements.watchtower?.length || 0) === 0}
+                  onClick={() => {
+                    sound.playClick();
+                    setBuildMode(buildMode === 'watchtower' ? null : 'watchtower');
+                  }}
+                  title="Tháp Canh (cắt đường & giảm sản lượng Thành phố đối thủ cạnh bên): 2 Đá + 1 Gỗ"
+                >
+                  <span className="dock-btn-icon">🗼</span>
+                  <span className="dock-btn-label">Tháp Canh</span>
+                  <small>⛰️2 🌲1</small>
+                </button>
+
+                <button
+                  className={`dock-btn ${buildMode === 'sabotage' ? 'selected' : ''}`}
+                  disabled={!isMyTurn || gameState.phase !== 'action' || !canAfford(myPlayer.resources, BUILD_COSTS.sabotage) || (gameState.validPlacements.sabotage?.length || 0) === 0}
+                  onClick={() => {
+                    sound.playClick();
+                    setBuildMode(buildMode === 'sabotage' ? null : 'sabotage');
+                  }}
+                  title="Phá Đường / Đốt Thuyền đầu mút của đối thủ: 2 Đá + 1 Gạch"
+                >
+                  <span className="dock-btn-icon">💣</span>
+                  <span className="dock-btn-label">Phá Đường</span>
+                  <small>⛰️2 🧱1</small>
+                </button>
+              </>
+            )}
 
             <button
               className="dock-btn"

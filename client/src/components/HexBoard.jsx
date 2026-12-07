@@ -164,6 +164,8 @@ export default function HexBoard({
   onBuildShip,
   onBuildSettlement,
   onBuildCity,
+  onBuildWatchtower,
+  onSabotageEdge,
   onSelectRobberHex,
 }) {
   const { board, vertexOwners, edgeOwners, players, phase, currentPlayerId, validPlacements } = state;
@@ -179,6 +181,8 @@ export default function HexBoard({
       ? validPlacements.settlement
       : phase === 'action' && buildMode === 'city'
       ? validPlacements.city
+      : phase === 'action' && buildMode === 'watchtower'
+      ? validPlacements.watchtower || []
       : []
   );
 
@@ -191,6 +195,8 @@ export default function HexBoard({
       ? validPlacements.road
       : phase === 'action' && buildMode === 'ship'
       ? validPlacements.ship || []
+      : phase === 'action' && buildMode === 'sabotage'
+      ? validPlacements.sabotage || []
       : []
   );
 
@@ -204,12 +210,14 @@ export default function HexBoard({
     if (phase === 'setup_settlement') onPlaceSetupSettlement(vId);
     else if (buildMode === 'settlement') onBuildSettlement(vId);
     else if (buildMode === 'city') onBuildCity(vId);
+    else if (buildMode === 'watchtower') onBuildWatchtower(vId);
   }
 
   function handleEdgeClick(eId) {
     if (!validEdgesSet.has(eId)) return;
     if (phase === 'setup_road') onPlaceSetupRoad(eId);
     else if (buildMode === 'ship') onBuildShip(eId);
+    else if (buildMode === 'sabotage') onSabotageEdge(eId);
     else onBuildRoad(eId);
   }
 
@@ -512,18 +520,28 @@ export default function HexBoard({
 
           if (owner) {
             const color = playerColorMap[owner.playerId];
+            const isSabotageTarget = isValid && buildMode === 'sabotage';
             if (owner.type === 'ship') {
               return (
-                <g key={edge.id} filter="url(#dropShadow)">
-                  <line x1={v1.x} y1={v1.y} x2={v2.x} y2={v2.y} stroke="#0f172a" strokeWidth="7" strokeDasharray="4 4" strokeLinecap="round" />
-                  <circle cx={edge.x} cy={edge.y} r="9" fill={color} stroke="#0f172a" strokeWidth="2" />
-                  <text x={edge.x} y={edge.y + 4} textAnchor="middle" fontSize="10">⛵</text>
+                <g
+                  key={edge.id}
+                  filter="url(#dropShadow)"
+                  onClick={() => isSabotageTarget && handleEdgeClick(edge.id)}
+                  style={{ cursor: isSabotageTarget ? 'pointer' : 'default' }}
+                >
+                  <line x1={v1.x} y1={v1.y} x2={v2.x} y2={v2.y} stroke={isSabotageTarget ? '#ef4444' : '#0f172a'} strokeWidth={isSabotageTarget ? '10' : '7'} strokeDasharray="4 4" strokeLinecap="round" className={isSabotageTarget ? 'pulse-target' : ''} />
+                  <circle cx={edge.x} cy={edge.y} r="9" fill={color} stroke={isSabotageTarget ? '#ef4444' : '#0f172a'} strokeWidth="2.2" />
+                  <text x={edge.x} y={edge.y + 4} textAnchor="middle" fontSize="10">{isSabotageTarget ? '💣' : '⛵'}</text>
                 </g>
               );
             }
             return (
-              <g key={edge.id}>
-                <line x1={v1.x} y1={v1.y} x2={v2.x} y2={v2.y} stroke="#0f172a" strokeWidth="9.5" strokeLinecap="round" />
+              <g
+                key={edge.id}
+                onClick={() => isSabotageTarget && handleEdgeClick(edge.id)}
+                style={{ cursor: isSabotageTarget ? 'pointer' : 'default' }}
+              >
+                <line x1={v1.x} y1={v1.y} x2={v2.x} y2={v2.y} stroke={isSabotageTarget ? '#ef4444' : '#0f172a'} strokeWidth={isSabotageTarget ? '13' : '9.5'} strokeLinecap="round" className={isSabotageTarget ? 'pulse-target' : ''} />
                 <line x1={v1.x} y1={v1.y} x2={v2.x} y2={v2.y} stroke={color} strokeWidth="5.8" strokeLinecap="round" />
               </g>
             );
@@ -594,11 +612,22 @@ export default function HexBoard({
             );
           }
 
+          if (owner?.type === 'watchtower') {
+            return (
+              <g key={v.id} transform={`translate(${v.x}, ${v.y})`} filter="url(#dropShadow)">
+                <rect x="-6" y="-8" width="12" height="18" rx="1.5" fill={color} stroke="#0f172a" strokeWidth="2" />
+                <polygon points="-9,-8 -9,-13 -4,-13 -4,-10 0,-10 0,-13 4,-13 4,-10 9,-10 9,-8" fill={color} stroke="#0f172a" strokeWidth="1.6" strokeLinejoin="round" />
+                <circle cx="0" cy="-1" r="2" fill="#f8fafc" />
+              </g>
+            );
+          }
+
           if (isValid) {
+            const isTowerTarget = buildMode === 'watchtower';
             return (
               <g key={v.id} transform={`translate(${v.x}, ${v.y})`} onClick={() => handleVertexClick(v.id)} style={{ cursor: 'pointer' }}>
                 <circle r="13" fill="transparent" />
-                <circle r="8.5" fill="#fef08a" stroke="#0f172a" strokeWidth="2.2" className="pulse-target" />
+                <circle r="8.5" fill={isTowerTarget ? '#c084fc' : '#fef08a'} stroke="#0f172a" strokeWidth="2.2" className="pulse-target" />
               </g>
             );
           }

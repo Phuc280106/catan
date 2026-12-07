@@ -401,6 +401,12 @@ export function RulesModal({ mode = 'standard', onClose }) {
               )}
               <li>🏠 <strong>Nhà:</strong> 🌲1 Gỗ + 🧱1 Gạch + 🐑1 Cừu + 🌾1 Lúa</li>
               <li>🏰 <strong>Thành phố:</strong> 🌾2 Lúa + ⛰️3 Đá</li>
+              {isSeafarers && (
+                <>
+                  <li>🗼 <strong>Tháp Canh:</strong> ⛰️2 Đá + 🌲1 Gỗ <em>(tối đa 3/người)</em></li>
+                  <li>💣 <strong>Phá Đường / Đốt Thuyền:</strong> ⛰️2 Đá + 🧱1 Gạch</li>
+                </>
+              )}
               <li>🃏 <strong>Thẻ Phát Triển:</strong> 🐑1 Cừu + 🌾1 Lúa + ⛰️1 Đá</li>
             </ul>
           </div>
@@ -411,6 +417,8 @@ export function RulesModal({ mode = 'standard', onClose }) {
               <ul>
                 <li><strong>Đảo Vàng:</strong> Không được đặt Nhà khởi đầu lên Đảo Vàng — phải đóng Thuyền từ đất liền ra mới xây được. Mỗi người tối đa <strong>1 Nhà</strong> trên Đảo Vàng (+1 ĐCT thưởng), và mỗi khi Mỏ Vàng trúng số xúc xắc được <strong>tự chọn tài nguyên tuỳ thích</strong> (Nhà +1, Thành phố +2).</li>
                 <li><strong>Tàu Cướp Biển:</strong> Ra số 7 hoặc dùng Hiệp Sĩ có thể dời Tàu Cướp Biển sang ô biển để chặn Cảng, chặn đóng thuyền mới và cướp 1 lá của người có Thuyền tại ô biển đó.</li>
+                <li><strong>🗼 Tháp Canh:</strong> Xây trên giao điểm trống nối đường của bạn (không bị giới hạn khoảng cách). Cắt đứt mạch đường đối thủ đi qua và làm <strong>Thành phố đối thủ đứng sát bên chỉ nhận +1</strong> thay vì +2.</li>
+                <li><strong>💣 Phá Đường / Đốt Thuyền:</strong> Xoá 1 đoạn Đường hoặc Thuyền ở <strong>đầu mút</strong> của đối thủ (đoạn không nối trực tiếp vào Nhà/Thành phố).</li>
               </ul>
             </div>
           )}

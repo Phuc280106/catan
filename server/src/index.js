@@ -13,6 +13,7 @@ import {
   buildRoad,
   buildSettlement,
   buildShip,
+  buildWatchtower,
   buyDevCard,
   cancelTrade,
   createGameState,
@@ -28,6 +29,7 @@ import {
   proposeTrade,
   respondTrade,
   rollDice,
+  sabotageEdge,
   sanitizeStateForPlayer,
 } from './gameLogic.js';
 import { stepBots } from './bot.js';
@@ -430,6 +432,16 @@ io.on('connection', (socket) => {
   socket.on('build_city', ({ vertexId }) => {
     const { roomCode, playerId } = socket.data || {};
     handleAction(socket, roomCode, playerId, (s) => buildCity(s, playerId, vertexId));
+  });
+
+  socket.on('build_watchtower', ({ vertexId }) => {
+    const { roomCode, playerId } = socket.data || {};
+    handleAction(socket, roomCode, playerId, (s) => buildWatchtower(s, playerId, vertexId));
+  });
+
+  socket.on('sabotage_edge', ({ edgeId }) => {
+    const { roomCode, playerId } = socket.data || {};
+    handleAction(socket, roomCode, playerId, (s) => sabotageEdge(s, playerId, edgeId));
   });
 
   socket.on('buy_dev_card', () => {

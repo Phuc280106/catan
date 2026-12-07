@@ -61,6 +61,8 @@ export const BUILD_COSTS = {
   ship: { wood: 1, sheep: 1 },
   settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 },
   city: { wheat: 2, ore: 3 },
+  watchtower: { ore: 2, wood: 1 },
+  sabotage: { ore: 2, brick: 1 },
   devCard: { sheep: 1, wheat: 1, ore: 1 },
 };
 
