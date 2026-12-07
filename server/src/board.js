@@ -106,21 +106,20 @@ function assignTerrains(coords, mode) {
   // 3 Gold Mines at outer corners, separated from main island by Sea channels
   const goldCoords = new Set(['3,-3', '-3,0', '0,3']);
   const seaCoords = new Set([
-    // Ring 2 sea inlets blocking direct land access to Gold Mines
+    // 9 sea hexes separating the 3 Gold Islands from the main island
     '2,-2', '-2,0', '0,2',
-    // Ring 3 sea buffers around the 3 Gold Mines
     '3,-2', '2,-3', '-3,1', '-2,-1', '1,2', '-1,3',
-    // 3 extra sea channels around the outer ring for naval routes
-    '3,0', '0,-3', '-3,3',
+    // 1 extra sea hex at top-left for Pirate Ship
+    '0,-3',
   ]);
 
-  // Remaining 22 hexes = 21 resource hexes + 1 desert
+  // Remaining 24 hexes = 23 resource hexes + 1 desert
   const landPool = shuffle([
     'forest', 'forest', 'forest', 'forest', 'forest',
-    'hills', 'hills', 'hills', 'hills',
+    'hills', 'hills', 'hills', 'hills', 'hills',
     'pasture', 'pasture', 'pasture', 'pasture', 'pasture',
     'fields', 'fields', 'fields', 'fields',
-    'mountains', 'mountains', 'mountains',
+    'mountains', 'mountains', 'mountains', 'mountains',
     'desert',
   ]);
 
@@ -221,9 +220,9 @@ export function generateBoard(mode = 'standard') {
   const hexById = Object.fromEntries(hexes.map((h) => [h.id, h]));
 
   if (isSeafarers) {
-    // 24 numbered hexes (21 resource + 3 gold)
+    // 26 numbered hexes (23 resource + 3 gold)
     const seafarerTokens = [
-      2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6,
+      2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6,
       8, 8, 8, 9, 9, 9, 10, 10, 11, 11, 12, 12,
     ];
     assignValidNumbers(hexes, seafarerTokens);
